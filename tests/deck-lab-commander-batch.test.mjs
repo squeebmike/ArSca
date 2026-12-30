@@ -540,3 +540,13 @@ console.log('Reveal a Dragon = behold');
   E.activate(s,0,b.id,i,'player1');resolve();assert.equal(s.players[1].life,19);
   console.log('Granted activated ability until end of turn');
 }
+// ── Batch 43: subtype groups gain a quoted activated ability (Psychic Trance, Furystoke Giant) ──
+{
+  const pt=card('Psychic Trance','Instant','Until end of turn, Wizards you control gain "{T}: Counter target spell."',{mana_cost:'{2}{U}{U}'});auto(pt);
+  const {s,put,resolve}=table();const w=put(0,card('Mage','Creature — Human Wizard','',{power:'1',toughness:'1'})),b=put(0,card('Bear','Creature — Bear','',{power:'2',toughness:'2'}));const h=put(0,pt,'hand');
+  for(let i=0;i<4;i++)put(0,card('Island','Basic Land — Island','({T}: Add {U}.)'));
+  E.cast(s,0,h.id,null);resolve();
+  const has=id=>E.support(s.players[0].field.find(f=>f.id===id)).abilities.some(a=>/Counter target spell/.test(a.text));
+  assert.ok(has(w.id),'Wizard gains it');assert.ok(!has(b.id),'Bear does not');
+  console.log('Wizards you control gain an ability');
+}

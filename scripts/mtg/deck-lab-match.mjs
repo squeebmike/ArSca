@@ -3091,12 +3091,14 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(g.kind!=='manual'&&(g.hooks?.length||g.combatHit||g.attacks?.length)&&kw&&(team||tgt))
      return {target:tgt,effects:[{t:team?'pumpAll':'pump',...(team?{who:'mine'}:{}),p:Number(gq[2]),q:Number(gq[3]),kw},{t:'grantTurnText',text:gq[5],...(team?{all:true}:{})}]};}}
   // Commander batch 42: Retraction Helix, Resuscitate, Shoving Match -- a quoted activated ability granted until end of turn.
-  {const ga=/^(?:Until end of turn, )?(all creatures|creatures you control|target creature(?: you control)?) (?:gets? ([+-]\d+)\/([+-]\d+) and )?gains? (?:([a-z ]+?) and )?["“]([^"”]+?: [^"”]+)["”](?: until end of turn)?\.?$/i.exec(text);
+  {const ga=/^(?:Until end of turn, )?(all creatures|creatures you control|target creature(?: you control)?|[A-Za-z]+ (?:creatures )?you control) (?:gets? ([+-]\d+)\/([+-]\d+) and )?gains? (?:([a-z ]+?) and )?["“]([^"”]+?: [^"”]+)["”](?: until end of turn)?\.?$/i.exec(text);
    if(ga&&!/^(?:When|Whenever|At) /i.test(ga[5])){const g=printedSupport({name:'Granted',type_line:'Creature — Granted',mana_cost:'',power:'1',toughness:'1',oracle_text:ga[5]}),kw=ga[4]?kwList(ga[4].replace(/ and /g,', ')):[];
-    const all=/^all/i.test(ga[1]),team=/^creatures/i.test(ga[1]),tgt=team||all?null:permanentTarget(ga[1].replace(/^target /i,''));
-    if(g.kind!=='manual'&&g.abilities?.length===1&&!(g.hooks||[]).length&&kw&&(team||all||tgt)){
+    const sub=!/^(?:all|creatures|target) /i.test(ga[1])?ga[1].replace(/ you control$/,'').replace(/ creatures$/,''):null,subSpec=sub&&!/^(?:lands?|artifacts?|permanents?)$/i.test(sub)?permanentTarget((/^[a-z]/.test(sub)?sub+' creature':sub.replace(/(ies)$/,'y').replace(/([^s])s$/,'$1')+' creature')):null;
+    if(sub&&!subSpec)ga[5]='';const spec=subSpec?JSON.parse(subSpec.slice(12)):null;
+    const all=/^all/i.test(ga[1]),team=/^creatures/i.test(ga[1])||!!spec,tgt=team||all?null:permanentTarget(ga[1].replace(/^target /i,''));
+    if(ga[5]&&g.kind!=='manual'&&g.abilities?.length===1&&!(g.hooks||[]).length&&kw&&(team||all||tgt)){
      const pump=ga[2]||kw.length?[{t:team||all?'pumpAll':'pump',...(team?{who:'mine'}:all?{who:'all'}:{}),p:Number(ga[2]||0),q:Number(ga[3]||0),kw}]:[];
-     return {target:tgt,effects:[...pump,{t:'grantTurnText',text:ga[5],...(team?{all:true}:all?{everyone:true}:{})}]};}}}
+     return {target:tgt,effects:[...pump.map(e=>spec?{...e,spec}:e),{t:'grantTurnText',text:ga[5],...(team?{all:true}:all?{everyone:true}:{}),...(spec?{spec}:{})}]};}}}
   // Rabid Attack (2026-12-24). Approximation: "any number of target creatures" is up to four.
   {const ra=/^Until end of turn, any number of target creatures you control each get ([+-]\d+)\/([+-]\d+) and gain ["“]When CARDNAME dies, ([^"”]+?)\.["”]\.?$/i.exec(text);
    const reward=ra&&effects(ra[3][0].toUpperCase()+ra[3].slice(1)+'.');
@@ -18527,7 +18529,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='rollerDamage'){for(const id of [].concat(allTargets||[]).filter(Boolean)){const victim=onField(s,id);if(victim&&isCreature(victim))hit(s,source,victim,e.n,p,false);}continue;}
    if(e.t==='forEachTarget'){for(const id of [].concat(allTargets||[]).filter(Boolean)){apply(s,p,source,e.effects,id);if(s.pending)break;}continue;}
    // Root Manipulation, Dreadmaw's Ire: a triggered ability until end of turn.
-   if(e.t==='grantTurnText'){for(const c of e.everyone?s.players.flatMap(x=>x.field).filter(isCreature):e.all?s.players[p].field.filter(isCreature):t&&isOn(s,t)?[t]:[])(c.turnGrants||=[]).push(e.text);continue;}
+   if(e.t==='grantTurnText'){for(const c of e.everyone?s.players.flatMap(x=>x.field).filter(isCreature):e.all?s.players[p].field.filter(c=>isCreature(c)&&(!e.spec||matchesPermanent(s,c,e.spec)&&(!e.spec.other||c.id!==source?.id))):t&&isOn(s,t)?[t]:[])(c.turnGrants||=[]).push(e.text);continue;}
    // Lie in Wait: damage equal to the power of the card chosen in another slot.
    if(e.t==='damageByCard'){const id=[].concat(allTargets||[])[e.from],card=id&&s.players.flatMap(x=>[...x.hand,...x.graveyard,...x.field,...x.exile,...x.library]).find(c=>c.id===id);
     const n=Math.max(0,e.stat==='loyalty'?(onField(s,id)?.counters?.loyalty||0):Number(card?.power)||0);if(n&&target)apply(s,p,source,[{t:'damage',n}],target);continue;}
