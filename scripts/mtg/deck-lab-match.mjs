@@ -5538,6 +5538,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^(?:CARDNAME|it|they) (?:(?:is|are|['’]re|['’]s) not|isn['’]t|aren['’]t) a token$/i.test(text))return {kind:'sourceNotToken'};
   if(/^a creature died under an opponent['’]s control this turn$/i.test(text))return {kind:'oppCreatureDied'};
   if(/^CARDNAME is suspected$/i.test(text))return {kind:'sourceSuspected'};
+  // Commander batch 9: Lieutenant -- "you control your commander" (a commander you own, on your battlefield).
+  if(/^you control your commander$/i.test(text))return {kind:'controlOwnCommander'};
   if(/^an opponent (?:was|has been) dealt noncombat damage this turn$/i.test(text))return {kind:'oppNoncombatHurt'};
   if(/^you['’]ve cast a spell that targeted a creature you control this turn$/i.test(text))return {kind:'b37TargetedOwn'};// (bot 37) Iron Fist
   if(m=/^(?:it|CARDNAME|they) (?:hasn['’]t|haven['’]t) dealt (combat )?damage yet$/i.exec(text))return {kind:'neverDealt',combat:!!m[1]};
@@ -7365,6 +7367,17 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const epithet=/\bLegendary\b/.test(type)&&/^([A-Z][a-z]+) [A-Z][a-z]+-[A-Z][a-z]+$/.exec(name)?.[1];
   if(epithet)text=text.replace(new RegExp('(^|\\. )'+epithet+' (?=deals )','gm'),'$1CARDNAME ');
   text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();
+  // Commander batch 9 (2026-12-30): an ability CARDNAME has only while a condition holds (Threshold creatures and kin):
+  //   'As long as COND, CARDNAME [gets +N/+N and] has "ABILITY".' -> the stat line, plus ABILITY gated on COND
+  //   (an activated ability gets "Activate only if COND."; a "When CARDNAME enters" / "At the beginning of" trigger gets "if COND,").
+  text=text.replace(/^((?:[A-Z][a-z]+(?: [a-z]+)? — )?)As long as ([^,"“]+), CARDNAME (?:gets ([+-]\d+\/[+-]\d+) and )?has ["“](.+?)\.?["”]$/gm,(all,word,cond,stat,ab)=>{
+   let gated=null;
+   const act=/^((?:\{[^}]+\})+(?:, [^:]+)?|\{T\}(?:, [^:]+)?): (.+?)\.?$/.exec(ab);
+   if(act&&!/Activate only/.test(act[2]))gated=act[1]+': '+act[2]+'. Activate only if '+cond+'.';
+   const trig=/^(When CARDNAME enters|At the beginning of (?:your|each) (?:upkeep|end step)|Whenever CARDNAME (?:attacks|becomes blocked|deals combat damage(?: to a player| to an opponent)?)), (?!if )(.+?)\.?$/.exec(ab);
+   if(trig)gated=trig[1]+', if '+cond+', '+trig[2]+'.';
+   if(!gated)return all;
+   return (stat?word+'As long as '+cond+', CARDNAME gets '+stat+'.\n':'')+gated;});
   // Green Ward: "Enchanted creature has protection from green. This effect doesn't remove CARDNAME." (lane mana)
   text=text.replace(/^(Enchanted creature has protection from [^.\n]+\.) This effect doesn['’]t remove CARDNAME\.$/gm,'$1');
   // Glowcap Lantern: looking at your own top card is hidden information only, so the grant keeps just its trigger. (lane mana)
@@ -21404,6 +21417,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    case 'sourceEnteredTurn': return onField(s,source?.id)?.enteredTurn===s.turn;
    case 'sourceNotToken': return !!source&&!source.token;
    case 'oppCreatureDied': return s.players.some(o=>o!==x&&o.creaturesDied?.turn===s.turn);
+   case 'controlOwnCommander': {const q=s.players.indexOf(x);return x.field.some(f=>f.isCommander&&(f.owner??q)===q);}
    case 'sourceSuspected': return !!onField(s,source?.id)?.suspected;
    case 'bigCast': return x.bigCast?.turn===s.turn&&x.bigCast.mv>=cond.n;
    case 'counterPut': return cond.self?source?.counterPutTurn===s.turn:x.counterCreatureTurn===s.turn;

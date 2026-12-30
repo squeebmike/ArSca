@@ -170,3 +170,14 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   assert.deepEqual(hit(0),{alive:true,boost:-1});assert.equal(hit(7).alive,false,'threshold destroys it');
   console.log('Threshold instead: Grizzly Fate, Toxic Stench');
 }
+// ── Batch 9: abilities a card has only while a condition holds (Threshold, Lieutenant) ──
+{
+  const arson=card('Pardic Arsonist','Creature — Dwarf Barbarian','Threshold — As long as there are seven or more cards in your graveyard, this creature has "When this creature enters, it deals 3 damage to any target."',{power:'3',toughness:'3'});auto(arson);
+  const etb=grave=>{const {s,put,resolve}=table();for(let i=0;i<grave;i++)put(0,card('Old'+i,'Instant','Draw a card.'),'graveyard');const a=put(0,arson,'hand');E.cast(s,0,a.id);resolve();
+    if(s.pending?.kind==='target')E.targetDone(s,0,'player1');resolve();return 20-s.players[1].life;};
+  assert.equal(etb(2),0,'no threshold: no trigger');assert.equal(etb(7),3,'threshold: 3 damage');
+  const kraken=card('Stormsurge Kraken','Creature — Kraken','Hexproof\nLieutenant — As long as you control your commander, this creature gets +2/+2 and has "Whenever this creature becomes blocked, you may draw two cards."',{power:'5',toughness:'5',keywords:['Hexproof']});auto(kraken);
+  const {s,put}=table();const k=put(0,kraken);E.check(s);assert.equal(E.pw(k),5,'no commander');
+  const cmd=put(0,card('My Commander','Legendary Creature — Human','',{power:'1',toughness:'1'}));cmd.isCommander=true;E.check(s);assert.equal(E.pw(k),7,'with my commander: +2/+2');
+  console.log('Threshold ETB and Lieutenant');
+}
