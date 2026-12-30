@@ -19,5 +19,5 @@ const norm=x=>JSON.stringify(x,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?
 for(const f of ['commander','standard'])for(const c of load(f)){if(seen.has(c.name))continue;seen.add(c.name);
  let a,b;try{a=norm(Eo.support(c));}catch(e){a='ERR';}try{b=norm(En.support(c));}catch(e){b='ERR '+e.message;}
  if(a===b)continue;const om=JSON.parse(a==='ERR'?'{}':a).kind==='manual';
- if(om){newly++;continue;}changed++;if(changed<=40)console.log('CHANGED',c.name);if(process.env.SHOW===c.name)console.log(' old',a,'\n new',b);}
+ if(om){newly++;if(process.env.NEWLY)console.log("NEW",c.name);continue;}changed++;if(changed<=40)console.log('CHANGED',c.name);if(process.env.SHOW===c.name)console.log(' old',a,'\n new',b);}
 console.log('newly read (were manual):',newly,'| changed readings of already-automatic cards:',changed);

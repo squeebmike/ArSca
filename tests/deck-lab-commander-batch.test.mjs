@@ -410,3 +410,13 @@ console.log('Reveal a Dragon = behold');
   assert.equal(s.players[1].life,20-1-3,'1 combat + 3 life loss');
   console.log('That player: target player reading');
 }
+// ── Batch 29: "Each opponent X" read once per opponent (Mindleech Ghoul) ──
+{
+  const gh=card('Mindleech Ghoul','Creature — Zombie','When Mindleech Ghoul enters, each opponent exiles a card from their hand.',{power:'2',toughness:'2',mana_cost:'{1}{B}',cmc:2});auto(gh);
+  const {s,put,resolve}=table();put(1,card('Shock','Instant','Shock deals 2 damage to any target.'),'hand');put(1,card('Opt','Instant','Draw a card.'),'hand');
+  for(let i=0;i<2;i++)put(0,card('Swamp','Basic Land — Swamp','({T}: Add {B}.)'));
+  const h=put(0,gh,'hand');E.cast(s,0,h.id);resolve();
+  for(let k=0;k<5&&s.pending;k++)E.lookDone(s,s.pending.controller,[s.pending.ids?.[0]]);
+  assert.equal(s.players[1].hand.length,1,'opponent exiled one card from hand');assert.equal(s.players[1].exile.length,1);
+  console.log('Each opponent: per-opponent reading');
+}
