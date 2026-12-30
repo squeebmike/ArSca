@@ -38,3 +38,18 @@ console.log('Live-route handlers: real art, policy summary, utility indexing and
  assert.match(artGalleryBody([],String,i=>'',[]),/Request a commission or remarque/,'the form still shows with no covers set up');
 }
 console.log('Art page remarque requests passed');
+
+// Blanks are commission-only (store, 2026-12-30): never in the shop, never at checkout; old links go to the request form.
+{
+ const { isCommissionBlank } = await import('../scripts/storefront-help.mjs');
+ assert.ok(isCommissionBlank({ name:'AVENGERS #1 BLANK COVER VARIANT A' }));
+ assert.ok(isCommissionBlank({ name:'Sabrina #1 Cvr D Blank Sketch' }));
+ assert.ok(!isCommissionBlank({ name:'Blanket Statement #1' }), 'only the word blank');
+ assert.ok(!isCommissionBlank({ name:'BV Valentine Special' }));
+ const w = fs.readFileSync(new URL('../cloudflare-worker-full.js', import.meta.url), 'utf8');
+ assert.match(w, /function isStorefrontItemAvailable\(i\) \{\n  if\(i\.awaitingReceipt\)return false;\n  if\(typeof isCommissionBlank==='function'&&isCommissionBlank\(i\)\)return false;/, 'not buyable, not in the Google feed');
+ assert.match(w, /function isStorefrontItemListable\(i\) \{\n  if\(i\.awaitingReceipt\)return false;\n  if\(typeof isCommissionBlank==='function'&&isCommissionBlank\(i\)\)return false;/, 'not listed in the shop');
+ assert.match(w, /if \(typeof isCommissionBlank === 'function' && isCommissionBlank\(d\)\) return \{ error: json\(\{ ok:false, error:`"\$\{d\.name \|\| 'This blank'\}" is for commissions only/, 'checkout refuses a blank');
+ assert.match(w, /if \(item && isCommissionBlank\(item\)\) return Response\.redirect\('https:\/\/www\.themanapocket\.com\/shawnwarnerart#mp-art-request', 302\)/);
+ console.log('Blanks are commission-only: passed');
+}

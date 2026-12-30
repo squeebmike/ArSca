@@ -1,6 +1,6 @@
 import { referenceLookups } from './scripts/sports-reference-images.mjs';
 import { shippingWeightProposal } from './scripts/item-shipping-weights.mjs';
-import { shippingAndReturnsBody, artGalleryBody, excludeUtilityPages } from './scripts/storefront-help.mjs';
+import { shippingAndReturnsBody, artGalleryBody, excludeUtilityPages, isCommissionBlank } from './scripts/storefront-help.mjs';
 import { matchesPeachMomoko } from './scripts/shopping-discovery.mjs';
 import { customerProductType, customerTypeMatches, productTrustHtml, shippingSummaryHtml } from './scripts/storefront-presentation.mjs';
 import { comicDisplayName } from './scripts/comic-display-name.mjs';
@@ -706,6 +706,7 @@ async function loadCartForShipping(env, storeId, requestedItemsRaw) {
     // future lifecycle value would hit the identical mismatch -- switched
     // to the one shared exclusion list so "shows as buyable" and "can
     // actually check out" can't drift apart again.
+    if (typeof isCommissionBlank === 'function' && isCommissionBlank(d)) return { error: json({ ok:false, error:`"${d.name || 'This blank'}" is for commissions only. Request a cover on the Shawn Warner Art page.` }, 409) };
     const supplierBlock = typeof dropshipCheckoutBlock === 'function' ? dropshipCheckoutBlock(d, qty) : '';
     if (supplierBlock) return { error: json({ ok:false, error:supplierBlock }, 409) };
     if (typeof presalePastDue === 'function' && presalePastDue(d)) return { error: json({ ok:false, error:`"${d.name || 'This presale'}" is past its release date and we're confirming our copies. Ask us about it.` }, 409) };
@@ -1209,6 +1210,7 @@ function offerDeps(env) {
 }
 function isStorefrontItemAvailable(i) {
   if(i.awaitingReceipt)return false;
+  if(typeof isCommissionBlank==='function'&&isCommissionBlank(i))return false; // blanks: commission requests only (Shawn Warner Art page + quote)
   if(i.dropship && typeof supplierFresh === 'function' && !supplierFresh(i.supplierCheckedAt))return false; // old supplier data: request-only
   if(i.dropship && String(i.vendor).toUpperCase()==='BCW' && i.supplierAvailability !== 'in_stock') return false;
   if(i.dropship && i.supplierAvailability && i.supplierAvailability !== 'in_stock') return false;
@@ -1243,6 +1245,7 @@ function isStorefrontItemAvailable(i) {
 // whether it can actually be bought.
 function isStorefrontItemListable(i) {
   if(i.awaitingReceipt)return false;
+  if(typeof isCommissionBlank==='function'&&isCommissionBlank(i))return false;
   // Supplier backorders must never appear, even when showSoldOut was enabled.
   if(i.dropship && String(i.vendor).toUpperCase()==='BCW' && (i.supplierAvailability !== 'in_stock' || !(i.quantity>0))) return false;
   if (isStorefrontItemAvailable(i)) return true;
@@ -9784,6 +9787,8 @@ async function routeRequest(request, env, ctx) {
       if (!itemSbResponse?.ok) return itemTemporarilyUnavailablePage(url.pathname);
       const itemRow = itemRows?.[0];
       const item = itemRow ? shapeStorefrontItem(itemRow) : null;
+      // A blank's old shop link goes to the commission request form instead.
+      if (item && isCommissionBlank(item)) return Response.redirect('https://www.themanapocket.com/shawnwarnerart#mp-art-request', 302);
       // Store report: a showSoldOut item (see shapeStorefrontItem/
       // isStorefrontItemListable) sits right in the live shop grid as a
       // normal, clickable card -- but this gate used to check
