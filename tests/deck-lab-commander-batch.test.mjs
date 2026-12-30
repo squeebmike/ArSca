@@ -389,3 +389,14 @@ console.log('Reveal a Dragon = behold');
   assert.throws(()=>E.cast(s,0,a2.id),'second artifact pays full {2} with one Island left');
   console.log('First artifact spell each turn costs less');
 }
+// ── Batch 27: "that player discards a card at random" (Hypnotic Specter, Bottomless Pit) ──
+{
+  const spec=card('Hypnotic Specter','Creature — Specter','Flying\nWhenever Hypnotic Specter deals damage to an opponent, that player discards a card at random.',{power:'2',toughness:'2'});auto(spec);
+  const {s,put}=table();const c=put(0,spec);c.summoningSick=false;c.sick=false;
+  for(let i=0;i<3;i++)put(1,card('Filler'+i,'Instant','Draw a card.'),'hand');
+  const before=s.players[1].hand.length;
+  s.phase='attack';E.attack(s,0,[c.id]);
+  for(let k=0;k<40&&s.phase!=='main2';k++){if(s.pending){E.lookDone(s,s.pending.controller,[s.pending.ids?.[0]]);continue;}if(s.phase==='block'){E.block(s,1,{});continue;}E.pass(s,s.priority);}
+  assert.equal(s.players[1].hand.length,before-1,'opponent discarded one at random');
+  console.log('Hypnotic Specter: random discard');
+}

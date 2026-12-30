@@ -1391,6 +1391,8 @@ export function createDeckLabServerEngine(){
   if(m=/^CARDNAME deals (\d+) damage to that player$/i.exec(t))return {e:{t:'damage',n:Number(m[1]),who:'that'}};
   if(/^that player discards that many cards$/i.test(t))return {e:{t:'discardDealt'}};
   if(m=/^that player discards (a|one|two|three|\d+) cards?$/i.exec(t))return {e:{t:'discard',n:num(m[1]),who:'that'}};
+  // Commander batch 27: Hypnotic Specter, Rakdos Ringleader, Bottomless Pit, Corrupt Official.
+  if(m=/^(that|defending) player discards (a|one|two|three|\d+) cards? at random$/i.exec(t))return {e:{t:'randomDiscard',n:num(m[2]),who:m[1].toLowerCase()==='that'?'that':'defending'}};
   if(m=/^monstrosity (\d+)$/i.exec(t))return {e:{t:'monstrosity',n:Number(m[1])}};
   if(m=/^each player loses (\d+) life$/i.exec(t))return {e:{t:'eachLose',n:Number(m[1])}};
   const onLibrary=/^target (creature|nonland permanent|artifact or creature|creature or Spacecraft)['’]s owner puts it on their choice of the top or bottom of their library$/i.exec(t)||
@@ -18619,6 +18621,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(e.drawSame)for(let k=0;k<handN;k++)draw(s,p);
     continue;
    }
+   if(e.t==='randomDiscard'&&e.who){const q=e.who==='that'?s.thatPlayer:(s.defOf?.[source.id]??(s.attackers.includes(source.id)?nextPlayer(s,p):null));if(q!=null&&s.players[q])doDiscard(s,q,shuffled(s.players[q].hand,()=>shuffleRandom(s)).slice(0,e.n).map(c=>c.id));continue;}// Commander batch 27
    if(e.t==='randomDiscard'){if(e.opps){s.players.forEach((x,q)=>{if(q!==p&&!x.eliminated)doDiscard(s,q,shuffled(x.hand,()=>shuffleRandom(s)).slice(0,e.n).map(c=>c.id));});continue;}if(e.self){doDiscard(s,p,shuffled(s.players[p].hand,()=>shuffleRandom(s)).slice(0,e.n).map(c=>c.id));continue;}if(tp!==null)doDiscard(s,tp,shuffled(s.players[tp].hand,()=>shuffleRandom(s)).slice(0,e.n).map(c=>c.id));continue;}
    if(e.t==='preventIncomingCombat'){if(t)t.preventIncomingCombat=s.turn;continue;}
    if(e.t==='preventDamage'){
