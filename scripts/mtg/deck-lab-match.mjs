@@ -148,14 +148,14 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(r&&r.effects.some(e=>countFields.some(key=>Math.abs(e[key])===XMARK)))return {cond:requirement||null,sorcery,x:true,
     cost:variableCounters[1]||'',tap:!!variableCounters[2],text,removeCounters:{kind:variableCounters[3],n:0,variable:true},...r};
   }
-  const counterCost=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?Remove (a|one|two|three|four|five|\\d+) (?:([+-]1/[+-]1|[a-z][a-z -]*?) )?counters? from (CARDNAME|among (?:creatures|artifacts) you control|an? (?:creature|artifact) you control): (.+)$').exec(line);
+  const counterCost=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?Remove (an?|one|two|three|four|five|\\d+) (?:([+-]1/[+-]1|[a-z][a-z -]*?) )?counters? from (CARDNAME|among (?:creatures|artifacts) you control|an? (?:creature|artifact) you control): (.+)$').exec(line);
   if(counterCost&&(!counterCost[4]||counterCost[5]!=='CARDNAME')){
    const r=effects(counterCost[6].replace(/^It (gets|deals) /,'CARDNAME $1 ')),n=num(counterCost[3]);
    if(r&&n>0)return {cond:requirement||null,sorcery,cost:counterCost[1]||'',tap:!!counterCost[2],text:line,
     counterCost:{n,kind:counterCost[4],team:counterCost[5]==='CARDNAME'?null:counterCost[5].includes('artifact')?'artifact':'creature',
      same:/^an? /.test(counterCost[5])},...r};
   }
-  const remove=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?Remove (a|one|two|three|four|five|six|\\d+) (\\+1/\\+1|-1/-1|[a-z][a-z -]*?) counters? from CARDNAME: (.+)$').exec(line);
+  const remove=new RegExp('^(?:'+COST+', )?(\\{T\\}, )?Remove (an?|one|two|three|four|five|six|\\d+) (\\+1/\\+1|-1/-1|[a-z][a-z -]*?) counters? from CARDNAME: (.+)$').exec(line);
   if(remove){
    const r=effects(remove[5].replace(/^It (gets|deals) /,'CARDNAME $1 '));
    if(r)return {cond:requirement||null,sorcery,cost:remove[1]||'',tap:!!remove[2],

@@ -512,3 +512,12 @@ console.log('Reveal a Dragon = behold');
   assert.equal(s.players[1].graveyard.length,2,'milled two');assert.ok(s.players[0].hand.some(h=>h.name==='Wastes'),'land returned to hand');
   console.log('Return a land as a cost');
 }
+// ── Batch 40: "Remove an oil counter from CARDNAME" as a cost (Glistener Seer) ──
+{
+  const gs=card('Glistener Seer','Creature — Phyrexian Advisor','Glistener Seer enters with three oil counters on it.\n{T}, Remove an oil counter from Glistener Seer: Scry 1.',{power:'2',toughness:'3'});auto(gs);
+  const {s,put,resolve}=table();const c=put(0,gs);c.counters={oil:3};c.sick=false;
+  for(let i=0;i<3;i++)put(0,card('Lib'+i,'Instant',''),'library');
+  E.activate(s,0,c.id,0);resolve();if(s.pending)E.lookDone(s,0,[]);
+  assert.equal(s.players[0].field.find(f=>f.id===c.id).counters.oil,2,'one oil counter removed');
+  console.log('Remove an oil counter as a cost');
+}
