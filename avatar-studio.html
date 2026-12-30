@@ -34,9 +34,10 @@
   #st-moves{flex-wrap:wrap}#st-moves button{flex:1 1 30%;padding:6px 4px;font-size:11px}
   .pr-seat{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-top:8px}.pr-seat b{font-size:12px}
   #bk-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;max-height:340px;overflow:auto}
-  .bk{position:relative;padding:0;border:2px solid transparent;border-radius:6px;background:none;cursor:pointer}.bk img{width:100%;display:block;border-radius:4px}
-  .bk.s0{border-color:#9dff3a}.bk.s1{border-color:#b07cff}.bk i{position:absolute;left:2px;top:2px;background:#9dff3a;color:#111;font:700 10px system-ui;padding:1px 3px;border-radius:3px;font-style:normal}
-  .bk b{position:absolute;right:2px;bottom:2px;background:#111;color:#fff;font:700 10px system-ui;padding:1px 4px;border-radius:3px}
+  .bk{position:relative;padding:0;border:2px solid transparent;border-radius:6px;background:none;cursor:pointer;opacity:.45}.bk img{width:100%;display:block;border-radius:4px}
+  .bk.in{opacity:1;border-color:#b07cff}.bk.next{border-color:#9dff3a;box-shadow:0 0 0 2px #9dff3a}
+  .bk .x{position:absolute;right:2px;top:2px;width:20px;height:20px;padding:0;border-radius:50%;background:#111;color:#fff;font:700 13px/1 system-ui;border:1px solid #555}.bk i{position:absolute;left:2px;top:2px;background:#9dff3a;color:#111;font:700 10px system-ui;padding:1px 3px;border-radius:3px;font-style:normal}
+  .bk b{position:absolute;right:2px;bottom:2px;background:#9dff3a;color:#111;font:700 10px system-ui;padding:1px 4px;border-radius:3px}
   video{display:none}
 </style>
 </head>
@@ -95,9 +96,10 @@
     <label for="gear-file">Add a model from Codex (.glb)</label>
     <input id="gear-file" type="file" accept=".glb">
     <div class="row"><select id="gear-kind"><option value="hat">Hat</option><option value="glove">Gauntlet / glove</option><option value="mic">Mic</option></select><button id="gear-up" class="go">UPLOAD MODEL</button></div>
-    <h2>BOOKS ON THE COUNTER</h2>
-    <div class="help" style="margin-top:0">Tap a cover: Host 1's counter, then Host 2's, then off. Three on each counter. Pick them up like any prop.</div>
-    <div class="row"><button id="bk-load">LOAD THIS WEEK'S FOC BOOKS</button></div>
+    <h2>BOOK BOX</h2>
+    <div class="help" style="margin-top:0">Every book in your box is yours to hold. Reach into the box on your counter and close your hand to pull out the next one. Let go of it over the box to put it back, or set it down on the counter. Tap a cover in your box to make it the next one out. Tap one that isn't in your box to add it.</div>
+    <div class="row"><button id="bk-load">LOAD THIS WEEK'S FOC BOOKS</button><button id="bk-clear">EMPTY MY BOX</button></div>
+    <div class="help" id="bk-count"></div>
     <div id="bk-grid"></div>
   </div>
   <div class="row">

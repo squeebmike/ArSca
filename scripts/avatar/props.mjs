@@ -1,6 +1,7 @@
 // Show props as real objects (store, 2026-12-30): a hat you can take off, put back on at any tilt or backwards, toss,
-// catch, drop on the counter and pick back up; a gauntlet worn on a hand; a mic; and the show's books lying on the
-// counter in front of each host, to pick up and show.
+// catch, drop on the counter and pick back up; a gauntlet worn on a hand; a mic; and every one of the show's books,
+// waiting in a box on each host's counter: reach in and close your hand to pull out the next one, show it, set it
+// down, and let go of it over the box to put it back.
 //
 // Who decides where things are: each host's Avatar Studio page runs that host's props (PropSim) against their own
 // avatar, from their own tracking, and sends the result about 20 times a second. The stage (OBS) and the dashboard
@@ -16,7 +17,7 @@
 //   mic   -- origin at the middle of the handle, head toward +Y
 //   book  -- origin at the centre, front cover toward +Z, top toward +Y
 import * as THREE from '../../assets/vendor/three-0.160.0.module.min.js';
-import { allGear, counterBooks } from './props-config.mjs';
+import { allGear, boxBooks, BOOKS_OUT } from './props-config.mjs';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const Q = () => new THREE.Quaternion();
@@ -72,12 +73,11 @@ export function measureRig(rig) {
   const home = {
     hat: at(V(0.02 * k, counterY, 0.3 * k)),
     mic: at(V(0.27 * k, counterY + 0.12 * k, 0.24 * k)),
-    b0: at(V(-0.27 * k, counterY + 0.01 * k, 0.24 * k), flat),
-    b1: at(V(-0.09 * k, counterY + 0.01 * k, 0.24 * k), flat),
-    b2: at(V(0.09 * k, counterY + 0.01 * k, 0.24 * k), flat),
   };
+  // The book box: on the counter to the host's right (screen left), opening up, books standing in it facing the camera.
+  const bookBox = { c: V(-0.22 * k, counterY, 0.27 * k), w: 0.2 * k, h: 0.15 * k, d: 0.12 * k };
   root.position.copy(keep);
-  return { k, top, headW, handLen: (handLen('left') + handLen('right')) / 2, counterY, counter: { x: 0.36 * k, z0: 0.02 * k, z1: 0.46 * k }, hatRel, gloveRel, home };
+  return { k, top, headW, handLen: (handLen('left') + handLen('right')) / 2, counterY, counter: { x: 0.36 * k, z0: 0.02 * k, z1: 0.46 * k }, hatRel, gloveRel, home, box: bookBox };
 }
 
 // Rough boxes (local, metres at k=1) until the real model has loaded and been measured.
@@ -91,19 +91,34 @@ const corners = b => [0, 1, 2, 3, 4, 5, 6, 7].map(i => V(i & 1 ? b.max.x : b.min
 
 // ── one host's props, run on their Avatar Studio page ──
 export class PropSim {
-  constructor() { this.items = new Map(); this.grip = { l: new Grip(), r: new Grip() }; this.hold = { l: null, r: null }; this.hist = { l: [], r: [] }; this.m = null; this.key = ''; }
-  // seatCfg: { hat, glove, hand, mic } from the room; books: this seat's counter books; m: measureRig().
-  configure(seatCfg, books, m) {
-    this.lastBooks = books;
+  constructor() { this.items = new Map(); this.grip = { l: new Grip(), r: new Grip() }; this.hold = { l: null, r: null }; this.hist = { l: [], r: [] }; this.m = null; this.key = ''; this.box = []; this.next = -1; this.outSeq = 0; }
+  // seatCfg: { hat, glove, hand, mic } from the room; box: this host's box, boxBooks() order; m: measureRig().
+  configure(seatCfg, box, m) {
+    this.lastBox = box; this.box = box || [];
     const want = new Map();
     if (seatCfg?.hat) want.set('hat', 'hat:' + seatCfg.hat);
     if (seatCfg?.glove) want.set('glove', 'glove:' + seatCfg.glove + ':' + seatCfg.hand);
     if (seatCfg?.mic) want.set('mic', 'mic:' + seatCfg.mic);
-    (books || []).forEach((b, i) => want.set('b' + i, 'book:' + b.img));
+    const inBox = new Map(this.box.map(b => ['b' + b.i, 'book:' + b.img]));
     const mChanged = m !== this.m; this.m = m;
-    for (const [id, it] of [...this.items]) if (!want.has(id) || want.get(id) !== it.key || mChanged) { this.items.delete(id); for (const s of ['l', 'r']) if (this.hold[s] === id) this.hold[s] = null; }
+    for (const [id, it] of [...this.items]) {
+      const key = id[0] === 'b' ? inBox.get(id) : want.get(id);
+      if (!key || key !== it.key || mChanged) this.drop(id);
+    }
     for (const [id, key] of want) if (!this.items.has(id)) this.items.set(id, this.start(id, key, seatCfg));
+    if (!this.box.some(b => b.i === this.next)) this.next = this.box.find(b => !this.items.has('b' + b.i))?.i ?? -1;
   }
+  drop(id) { this.items.delete(id); for (const s of ['l', 'r']) if (this.hold[s] === id) this.hold[s] = null; }
+  // The book that comes out of the box next (tap a cover in Avatar Studio).
+  setNext(i) { if (this.box.some(b => b.i === i)) this.next = i; }
+  advance() {
+    const n = this.box.length; if (!n) { this.next = -1; return; }
+    const at = Math.max(0, this.box.findIndex(b => b.i === this.next));
+    for (let k = 1; k <= n; k++) { const b = this.box[(at + k) % n]; if (!this.items.has('b' + b.i)) { this.next = b.i; return; } }
+    this.next = -1;
+  }
+  boxTop() { const b = this.m.box; return b.c.clone().add(V(0, b.h + 0.05 * this.m.k, 0)); } // where the books stick up
+  overBox(p) { const b = this.m.box, s = 0.05 * this.m.k; return Math.abs(p.x - b.c.x) < b.w / 2 + s && Math.abs(p.z - b.c.z) < b.d / 2 + s && p.y > b.c.y - s && p.y < b.c.y + b.h + 0.2 * this.m.k; }
   start(id, key, seatCfg) {
     const m = this.m;
     if (id === 'hat') return { id, key, mode: 'H', rel: m.hatRel.clone() };
@@ -112,7 +127,7 @@ export class PropSim {
   }
   loose(it, mat) { Object.assign(it, { mode: 'F', rel: mat.clone(), vel: V(), ang: V(), still: 0, sleep: false, outAt: 0 }); return it; }
   // Put everything back where it started.
-  reset(seatCfg) { this.items.clear(); this.hold = { l: null, r: null }; const m = this.m; this.m = null; if (m) this.configure(seatCfg, this.lastBooks, m); }
+  reset(seatCfg) { this.items.clear(); this.hold = { l: null, r: null }; const m = this.m; this.m = null; this.next = -1; if (m) this.configure(seatCfg, this.lastBox, m); }
 
   // One frame, after the avatar has been posed and updated. hands: { left, right } tracker hand points (the same
   // sides the solver uses); boxOf(id) -> local Box3 of that prop as drawn.
@@ -134,7 +149,7 @@ export class PropSim {
       else if (was && !closed) this.release(s, slotOf, B);
       else if (closed && !this.hold[s]) this.grab(s, gp, reach * 0.9, true, slotOf, centre, B);
     }
-    for (const it of this.items.values()) if (it.mode === 'F') this.fly(it, dt, now, boxOf);
+    for (const it of [...this.items.values()]) if (it.mode === 'F' && this.items.has(it.id)) this.fly(it, dt, now, boxOf);
   }
   grab(s, gp, reach, catching, slotOf, centre, B) {
     let best = null, bd = reach;
@@ -144,11 +159,29 @@ export class PropSim {
       const d = centre(it).distanceTo(gp);
       if (d < bd) { bd = d; best = it; }
     }
+    if (!best && !catching) best = this.pull(s, gp, B);
     if (!best) return;
     for (const o of ['l', 'r']) if (this.hold[o] === best.id) this.hold[o] = null;
     const now = slotOf(best), hand = B[s === 'l' ? 'L' : 'R'];
     best.mode = s === 'l' ? 'L' : 'R'; best.rel = hand.clone().invert().multiply(now); best.vel = V(); best.ang = V();
     this.hold[s] = best.id;
+  }
+  // A closed hand at the box's opening with nothing else nearby: the next book comes out, cover toward the camera.
+  pull(s, gp, B) {
+    if (this.next < 0 || !this.m.box) return null;
+    if (gp.distanceTo(this.boxTop()) > 0.16 * this.m.k) return null;
+    const b = this.box.find(x => x.i === this.next); if (!b) return null;
+    const out = [...this.items.values()].filter(it => it.id[0] === 'b');
+    if (out.length >= BOOKS_OUT) {
+      // Too many out: the one set down longest ago goes back in.
+      const free = out.filter(it => it.mode === 'F').sort((a, c) => a.seq - c.seq)[0];
+      if (!free) return null;
+      this.drop(free.id);
+    }
+    const it = { id: 'b' + b.i, key: 'book:' + b.img, seq: ++this.outSeq };
+    this.loose(it, M().compose(gp.clone(), Q(), ONE));
+    this.items.set(it.id, it); this.advance();
+    return it;
   }
   release(s, slotOf, B) {
     const id = this.hold[s]; this.hold[s] = null;
@@ -159,7 +192,9 @@ export class PropSim {
       const top = V().setFromMatrixPosition(B.H.clone().multiply(m.hatRel)), at = V().setFromMatrixPosition(now);
       if (at.distanceTo(top) < 0.13 * m.k) { now.setPosition(top); it.mode = 'H'; it.rel = B.H.clone().invert().multiply(now); return; }
     }
-    this.loose(it, now);
+    // A book let go over the box goes back in.
+    if (id[0] === 'b' && this.overBox(V().setFromMatrixPosition(now))) { this.drop(id); if (this.next < 0) this.advance(); return; }
+    this.loose(it, now); it.seq = ++this.outSeq;
     const h = this.hist[s];
     if (h.length >= 2) {
       const a = h[0], b = h[h.length - 1], dt = Math.max(0.016, (b.t - a.t) / 1000);
@@ -179,6 +214,8 @@ export class PropSim {
       if (a > 1e-4) q.premultiply(Q().setFromAxisAngle(it.ang.clone().divideScalar(a), a * dt)).normalize();
       it.ang.multiplyScalar(0.995);
       const c = m.counter, over = Math.abs(p.x) <= c.x && p.z >= c.z0 && p.z <= c.z1;
+      // A book dropped into the box goes back in.
+      if (it.id[0] === 'b' && it.vel.y < 0 && this.overBox(p) && p.y < m.box.c.y + m.box.h) { this.drop(it.id); if (this.next < 0) this.advance(); return; }
       const low = Math.min(...corners(boxOf(it.id)).map(v => v.applyQuaternion(q).add(p).y));
       if (over && low < m.counterY && low > m.counterY - 0.25 * m.k) {
         p.y += m.counterY - low;
@@ -194,7 +231,7 @@ export class PropSim {
       // Off the counter and gone: back to its spot after a moment.
       if (p.y < m.counterY - 0.8 * m.k || Math.abs(p.x) > 1.4 * m.k || Math.abs(p.z) > 1.2 * m.k) {
         if (!it.outAt) it.outAt = now;
-        else if (now - it.outAt > 900) { this.loose(it, m.home[it.id] || m.home.hat); return; }
+        else if (now - it.outAt > 900) { if (it.id[0] === 'b') { this.drop(it.id); if (this.next < 0) this.advance(); } else this.loose(it, m.home[it.id] || m.home.hat); return; }
       }
     }
     it.rel.compose(p, q, ONE);
@@ -203,7 +240,7 @@ export class PropSim {
   wire(t = 0) {
     const r = x => Math.round(x * 1e4) / 1e4, p = V(), q = Q(), s = V(), out = [];
     for (const it of this.items.values()) { it.rel.decompose(p, q, s); out.push([it.id, it.mode, r(p.x), r(p.y), r(p.z), r(q.x), r(q.y), r(q.z), r(q.w)]); }
-    return { v: 1, t: Math.round(t), p: out };
+    return { v: 1, t: Math.round(t), n: this.next, p: out };
   }
 }
 
@@ -249,6 +286,27 @@ export function bookModel(url) {
 const BUILT = { cap: capModel, gauntlet: gauntletModel, mic: micModel };
 export const builtinModel = id => (BUILT[id] ? BUILT[id]() : null);
 
+// The book box: an open-top box with a row of books standing in it; the front one shows the cover that comes out next.
+function boxModel(m) {
+  const g = new THREE.Group(), b = m.box, t = 0.008 * m.k, wall = std(DARK, { roughness: 0.8 }), rim = std(GREEN, { emissive: GREEN, emissiveIntensity: 0.4 });
+  const part = (w, h, d, x, y, z, mat = wall) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); o.position.set(b.c.x + x, b.c.y + y, b.c.z + z); g.add(o); return o; };
+  part(b.w, t, b.d, 0, t / 2, 0);
+  part(b.w, b.h * 0.55, t, 0, b.h * 0.275, b.d / 2); part(b.w, b.h, t, 0, b.h / 2, -b.d / 2);
+  part(t, b.h, b.d, -b.w / 2, b.h / 2, 0); part(t, b.h, b.d, b.w / 2, b.h / 2, 0);
+  part(b.w + t, t, t, 0, b.h * 0.55, b.d / 2 + t / 2, rim);
+  // Books behind the front one: page edges and dark backs, a little uneven.
+  const pages = std(0xf3eee2, { roughness: 0.9 }), backs = [std(0x2b1650), std(0x16302a), std(0x3a1a2a)];
+  for (let i = 0; i < 6; i++) {
+    const o = part(0.168 * m.k, 0.26 * m.k * (0.94 + (i % 3) * 0.02), 0.006 * m.k, ((i % 2) - 0.5) * 0.004 * m.k, 0, -b.d / 2 + 0.014 * m.k + i * 0.014 * m.k, [pages, pages, pages, pages, backs[i % 3], backs[i % 3]]);
+    o.position.y = b.c.y + o.geometry.parameters.height / 2 + t;
+  }
+  const front = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
+  const f = part(0.168 * m.k, 0.26 * m.k, 0.006 * m.k, 0, 0, -b.d / 2 + 0.014 * m.k + 6 * 0.014 * m.k, [pages, pages, pages, pages, front, std(DARK)]);
+  f.position.y = b.c.y + 0.13 * m.k + t; f.rotation.x = -0.12;
+  g.userData.front = front;
+  return g;
+}
+
 function counterModel(m) {
   const g = new THREE.Group(), c = m.counter, depth = c.z1 - c.z0;
   const top = new THREE.Mesh(new THREE.BoxGeometry(c.x * 2 + 0.06 * m.k, 0.035 * m.k, depth), std(0x3a1a66, { roughness: 0.7 }));
@@ -265,23 +323,34 @@ export class PropView {
   // space: what the avatar stands in (slot group or scene); gearUrl(id) -> Promise<blob URL> for uploaded models.
   constructor(space, { gearUrl = null } = {}) {
     this.space = space; this.gearUrl = gearUrl; this.objs = new Map(); this.key = ''; this.counter = null; this.m = null;
-    this.shown = new Map(); this.boxes = new Map();
+    this.shown = new Map(); this.boxes = new Map(); this.books = []; this.box = null; this.next = -2;
   }
   // props: the room's props settings; slot: 0 or 1; gear: uploaded models list; m: measureRig() for this character.
   setup(props, slot, gear, m) {
-    const seat = props?.on ? props.seats?.[slot] : null, books = props?.on ? counterBooks(props, slot) : [];
+    const seat = props?.on ? props.seats?.[slot] : null, box = props?.on ? boxBooks(props, slot) : [];
+    this.books = props?.on ? props.books || [] : [];
     const want = new Map();
     if (seat?.hat) want.set('hat', seat.hat);
     if (seat?.glove) want.set('glove', seat.glove + ':' + seat.hand);
     if (seat?.mic) want.set('mic', seat.mic);
-    books.forEach((b, i) => want.set('b' + i, b.img));
-    const key = JSON.stringify([...want]) + '|' + (props?.on && props.counter !== false) + '|' + (m ? m.k.toFixed(3) + m.counterY.toFixed(3) : '');
-    if (key === this.key) return; this.key = key; this.m = m;
-    for (const [id, o] of [...this.objs]) if (o.key !== want.get(id) || !m) { o.outer.removeFromParent(); this.objs.delete(id); this.boxes.delete(id); this.shown.delete(id); }
+    // Books out of the box are made when they show up (draw); they're kept while that cover is still in the box.
+    for (const b of box) if (this.objs.get('b' + b.i)?.key === b.img) want.set('b' + b.i, b.img);
+    const key = JSON.stringify([...want]) + '|' + box.map(b => b.i + b.img).join(',') + '|' + (props?.on && props.counter !== false) + '|' + (m ? m.k.toFixed(3) + m.counterY.toFixed(3) : '');
+    if (key === this.key) return; this.key = key; this.m = m; this.gear = gear; this.inBox = new Set(box.map(b => b.i));
+    for (const [id, o] of [...this.objs]) if (o.key !== want.get(id) || !m) this.unmake(id);
     if (this.counter) { this.counter.removeFromParent(); this.counter = null; }
+    if (this.box) { this.box.removeFromParent(); this.box = null; this.next = -2; }
     if (!m) return;
-    if (props?.on && props.counter !== false && want.size) { this.counter = counterModel(m); this.space.add(this.counter); }
+    if (props?.on && props.counter !== false && (want.size || box.length)) { this.counter = counterModel(m); this.space.add(this.counter); }
+    if (box.length) { this.box = boxModel(m); this.space.add(this.box); }
     for (const [id, v] of want) if (!this.objs.has(id)) this.make(id, v, gear, m);
+  }
+  unmake(id) { const o = this.objs.get(id); if (o) o.outer.removeFromParent(); this.objs.delete(id); this.boxes.delete(id); this.shown.delete(id); }
+  // The front book in the box shows the next cover.
+  showNext(n) {
+    if (!this.box || n === this.next) return; this.next = n;
+    const mat = this.box.userData.front, url = this.books[n]?.img;
+    mat.map = url ? coverTexture(url) : null; mat.color.set(url ? 0xffffff : DARK); mat.needsUpdate = true;
   }
   make(id, v, gear, m) {
     const outer = new THREE.Group(); outer.matrixAutoUpdate = false; outer.visible = false;
@@ -313,8 +382,14 @@ export class PropView {
   }
   boxOf(id) { return this.boxes.get(id) || defaultBox(id, this.m?.k || 1); }
   // state: wire entries [[id, mode, x,y,z, qx,qy,qz,qw]]; rig: the posed, updated character.
-  draw(rig, state, smooth = true) {
+  draw(rig, state, smooth = true, next = -1) {
     const live = new Set();
+    this.showNext(Number.isInteger(next) ? next : -1);
+    // Books just pulled out of the box: make them now.
+    if (this.m) for (const e of state || []) if (e[0][0] === 'b' && !this.objs.has(e[0])) {
+      const i = Number(e[0].slice(1)), b = this.books[i];
+      if (b && this.inBox?.has(i)) this.make(e[0], b.img, this.gear, this.m);
+    }
     if (rig && this.m) {
       this.space.updateWorldMatrix(true, false); rig.root.updateMatrixWorld(true);
       const host = (this.space.parent || this.space); host.updateWorldMatrix(true, false);
@@ -341,6 +416,7 @@ export class PropView {
     }
     for (const [id, o] of this.objs) if (!live.has(id)) o.outer.visible = false;
     if (this.counter) this.counter.visible = !!rig;
+    if (this.box) this.box.visible = !!rig;
   }
-  dispose() { for (const o of this.objs.values()) o.outer.removeFromParent(); this.objs.clear(); if (this.counter) this.counter.removeFromParent(); this.counter = null; this.key = ''; }
+  dispose() { for (const o of this.objs.values()) o.outer.removeFromParent(); this.objs.clear(); if (this.counter) this.counter.removeFromParent(); this.counter = null; if (this.box) this.box.removeFromParent(); this.box = null; this.key = ''; }
 }

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../assets/vendor/three-0.160.0.module.min.js';
 import { PropSim, measureRig, handCurl, Grip, defaultBox } from '../scripts/avatar/props.mjs';
-import { cleanPropsConfig, cleanPropsWire, addGear, counterBooks, PROPS_DEFAULTS, cleanBook } from '../scripts/avatar/props-config.mjs';
+import { cleanPropsConfig, cleanPropsWire, addGear, boxBooks, loadBox, toggleBox, PROPS_DEFAULTS, cleanBook, BOOKS_OUT } from '../scripts/avatar/props-config.mjs';
 
 // A stand-in skeleton: bones hang straight off the root, so the test can put a hand exactly where it wants.
 function fakeRig() {
@@ -28,10 +28,15 @@ const m = measureRig(rig);
 assert.ok(m.counterY < 0.95 && m.counterY > 0.7, 'the counter is a little under the hips');
 const sim = new PropSim();
 const seat = { hat: 'cap', glove: 'gauntlet', hand: 'r', mic: 'mic' };
-const books = [{ img: 'https://images.penguinrandomhouse.com/cover/d/1', label: 'A', ratio: 25, seat: 0 }];
-sim.configure(seat, books, m);
+const cover = n => 'https://images.penguinrandomhouse.com/cover/d/' + n;
+const list = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ img: cover(n), label: 'Book ' + n, ratio: n === 2 ? 25 : 0 }));
+const propsCfg = cleanPropsConfig({ books: loadBox([], list, 0) }, PROPS_DEFAULTS, []);
+const myBox = boxBooks(propsCfg, 0);
+assert.equal(myBox.length, 10, 'every loaded book is in the box'); assert.equal(boxBooks(propsCfg, 1).length, 0, 'not the other host\'s');
+sim.configure(seat, myBox, m);
 const ids = () => Object.fromEntries(sim.wire().p.map(e => [e[0], e[1]]));
-assert.deepEqual(ids(), { hat: 'H', glove: 'R', mic: 'F', b0: 'F' }, 'hat on, glove on the right hand, the rest loose on the counter');
+assert.deepEqual(ids(), { hat: 'H', glove: 'R', mic: 'F' }, 'hat on, glove on the right hand, mic on the counter, books in the box');
+assert.equal(sim.wire().n, 0, 'the first book is next out');
 
 let t = 0;
 const tick = (hands, n = 1) => { for (let i = 0; i < n; i++) { t += 16; sim.step(rig, hands, 0.016, t); } };
@@ -81,33 +86,72 @@ moveHand(c.x + 0.06, c.y, c.z);
 tick({ right: OPEN }, 2); tick({ right: FIST }, 2);
 assert.equal(hatWorld()[1], 'R', 'picked back up');
 
+// The book box: reach in, close the hand, the next book comes out in it.
+tick({ right: OPEN }, 2); // let go of the hat
+const boxTop = sim.boxTop();
+const gripAt = p => moveHand(p.x + 0.0567, p.y, p.z); // the grip point sits 0.7 of the way to the knuckle
+gripAt(boxTop); tick({ right: OPEN }, 2); tick({ right: FIST }, 2);
+assert.equal(ids().b0, 'R', 'book 1 pulled out of the box, in the hand');
+assert.equal(sim.wire().n, 1, 'book 2 is next');
+// Show it, then set it down on the counter.
+gripAt(new THREE.Vector3(0.05, 1.3, 0.3)); tick({ right: FIST }, 3); tick({ right: OPEN }, 240);
+assert.equal(ids().b0, 'F', 'set down'); assert.ok(sim.items.get('b0').sleep, 'lying on the counter');
+// Pick the next one; tap a cover in the studio to choose which.
+sim.setNext(7);
+gripAt(boxTop); tick({ right: OPEN }, 2); tick({ right: FIST }, 2);
+assert.equal(ids().b7, 'R', 'the chosen book came out'); assert.equal(sim.wire().n, 8, 'and the one after it is next');
+// Let go of it over the box: back in.
+gripAt(boxTop.clone().add(new THREE.Vector3(0, 0.05, 0))); tick({ right: FIST }, 2); tick({ right: OPEN }, 2);
+assert.equal(ids().b7, undefined, 'put back in the box');
+// No more than six out at once: the one set down longest ago goes back.
+for (let n = 0; n < BOOKS_OUT + 1; n++) {
+  gripAt(boxTop); tick({ right: OPEN }, 2); tick({ right: FIST }, 2);
+  gripAt(new THREE.Vector3(-0.05 + n * 0.02, 1.2, 0.35)); tick({ right: FIST }, 2); tick({ right: OPEN }, 4);
+}
+const out = Object.keys(ids()).filter(k => k[0] === 'b');
+assert.equal(out.length, BOOKS_OUT, 'six out'); assert.ok(!out.includes('b0'), 'the first one set down went back in');
+// Taken out of the box in the studio: it goes away.
+sim.configure(seat, myBox.filter(b => b.i !== 8), m);
+assert.ok(!('b8' in ids()), 'a book taken out of the box is gone');
+
 // Put everything back.
 sim.reset(seat);
-assert.deepEqual(ids(), { hat: 'H', glove: 'R', mic: 'F', b0: 'F' });
+assert.deepEqual(ids(), { hat: 'H', glove: 'R', mic: 'F' });
+assert.equal(sim.wire().n, 0);
 
 // The wire.
 const w = sim.wire(123);
-assert.deepEqual(cleanPropsWire(w).p.length, 4);
+assert.deepEqual(cleanPropsWire(w).p.length, 3);
+assert.equal(cleanPropsWire({ ...w, p: [['b199', 'F', 0, 1, 0, 0, 0, 0, 1]] }).p.length, 1, 'any book in the list');
+assert.equal(cleanPropsWire({ ...w, p: [['b200', 'F', 0, 1, 0, 0, 0, 0, 1]] }), null, 'past the list');
+assert.equal(cleanPropsWire({ ...w, p: [['b01', 'F', 0, 1, 0, 0, 0, 0, 1]] }), null);
+assert.equal(cleanPropsWire({ ...w, n: 'x' }).n, -1);
 assert.equal(cleanPropsWire({ ...w, p: [['hat', 'X', 0, 0, 0, 0, 0, 0, 1]] }), null, 'unknown mode');
 assert.equal(cleanPropsWire({ ...w, p: [['sword', 'F', 0, 0, 0, 0, 0, 0, 1]] }), null, 'unknown prop');
 assert.equal(cleanPropsWire({ ...w, p: [['hat', 'F', 99, 0, 0, 0, 0, 0, 1]] }), null, 'way off');
 
 // Settings.
 const cfg = cleanPropsConfig({ seats: [{ hat: 'cap', glove: 'gauntlet', hand: 'l', mic: '' }, {}], books: [
-  { img: 'https://images.penguinrandomhouse.com/cover/d/1', seat: 0 }, { img: 'https://images.penguinrandomhouse.com/cover/d/2', seat: 0, ratio: 25 },
-  { img: 'https://images.penguinrandomhouse.com/cover/d/3', seat: 0 }, { img: 'https://images.penguinrandomhouse.com/cover/d/4', seat: 0 },
-  { img: 'https://evil.example.com/x.jpg', seat: 1 }, { img: 'http://images.penguinrandomhouse.com/cover/d/5', seat: 1 }] }, PROPS_DEFAULTS, []);
+  { img: cover(1), box: 1 }, { img: cover(2), box: 3, ratio: 25 }, { img: cover(3), seat: 1 }, { img: cover(4), box: 0 }, { img: cover(1), box: 2 },
+  { img: 'https://evil.example.com/x.jpg', box: 1 }, { img: 'http://images.penguinrandomhouse.com/cover/d/5', box: 1 }] }, PROPS_DEFAULTS, []);
 assert.equal(cfg.seats[0].hand, 'l');
-assert.equal(cfg.books.length, 4, 'other hosts and plain http are dropped');
-assert.equal(counterBooks(cfg, 0).length, 3, 'three on each counter');
-assert.equal(cfg.books[3].seat, null, 'the fourth stays on the list, off the counter');
+assert.deepEqual(cfg.books.map(b => b.box), [1, 3, 2], 'other hosts, plain http, duplicates and books in nobody\'s box are dropped');
+assert.deepEqual(boxBooks(cfg, 1).map(b => b.i), [1, 2], 'host 2\'s box');
 assert.equal(cfg.books[1].ratio, 25);
+// Loading my box keeps the other host's; toggling adds and removes one.
+const both = loadBox(cfg.books, [{ img: cover(9) }, { img: cover(2) }], 0);
+assert.deepEqual(both.map(b => [b.img.slice(-1), b.box]), [['2', 3], ['3', 2], ['9', 1]]);
+assert.deepEqual(toggleBox(both, cover(3), 0, true).map(b => b.box), [3, 3, 1]);
+assert.deepEqual(toggleBox(both, cover(9), 0, false).map(b => b.img.slice(-1)), ['2', '3']);
+assert.equal(toggleBox(both, cover(7), 1, true, { label: 'new' }).at(-1).box, 2);
+const many = loadBox([], Array.from({ length: 260 }, (_, n) => ({ img: cover(1000 + n) })), 0);
+assert.equal(cleanPropsConfig({ books: many }, PROPS_DEFAULTS, []).books.length, 200, 'up to 200 books');
 assert.throws(() => cleanPropsConfig({ seats: [{ hat: 'gr-0000000000000000' }, {}] }, PROPS_DEFAULTS, []), /Prop not found/);
 assert.doesNotThrow(() => cleanPropsConfig({ seats: [{ hat: 'gr-0000000000000000' }, {}] }, PROPS_DEFAULTS, [{ id: 'gr-0000000000000000', kind: 'hat', name: 'Cap' }]));
 assert.throws(() => cleanPropsConfig({ seats: [{ glove: 'cap' }, {}] }, PROPS_DEFAULTS, []), /Prop not found/, 'a hat is not a glove');
 assert.equal(cleanBook({ img: 'javascript:alert(1)' }), null);
 const keep = cleanPropsConfig({ on: false }, cfg, []);
-assert.equal(keep.on, false); assert.equal(keep.books.length, 4, 'a partial change keeps the rest');
+assert.equal(keep.on, false); assert.equal(keep.books.length, 3, 'a partial change keeps the rest');
 
 // Uploaded models: past 16, the oldest one nobody has on goes.
 let gear = [];
@@ -115,4 +159,4 @@ for (let i = 0; i < 16; i++) gear = addGear(gear, { id: 'gr-' + String(i).padSta
 const worn = { seats: [{ hat: 'gr-' + '0'.repeat(16) }, {}] };
 const r = addGear(gear, { id: 'gr-' + 'f'.repeat(16), name: 'new', kind: 'glove' }, worn);
 assert.equal(r.gear.length, 16); assert.deepEqual(r.dropped, ['gr-' + '1'.padStart(16, '0')], 'skips the one being worn');
-console.log('Avatar props: hat off, backwards back on, thrown, landed, picked up; settings and wire checked');
+console.log('Avatar props: hat off, backwards back on, thrown, landed, picked up; book box pull, set down, put back, next pick; settings and wire checked');

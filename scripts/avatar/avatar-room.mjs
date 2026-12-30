@@ -1,7 +1,7 @@
 // The Live Studio room's avatar rules (pure, so they're testable without Cloudflare): the stage settings, the
 // character select, which moves exist, and the gesture arm switch with its cooldown.
 import { CHARACTERS } from './characters.mjs';
-import { PROPS_DEFAULTS, cleanPropsConfig, allGear } from './props-config.mjs';
+import { PROPS_DEFAULTS, cleanPropsConfig, allGear, MAX_BOOKS } from './props-config.mjs';
 
 export const AVATAR_MOVES = ['wave', 'celebrate', 'point', 'bow', 'slam', 'shrug', 'thumbsUp'];
 export const AVATAR_GESTURES = { handsUp: 'celebrate', thumbsUp: 'thumbsUp' };
@@ -121,6 +121,6 @@ export function cleanHeld(d) {
   const img = typeof d.img === 'string' && d.img.length < 100000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.img) ? d.img : null;
   // c: which of the show's books (props.books) it was recognised as, so the stage can draw that cover's clean art.
   const out = { r: { cx: r.cx, cy: r.cy, w: r.w, h: r.h }, s, img };
-  if (Number.isInteger(d.c) && d.c >= 0 && d.c < 24) out.c = d.c;
+  if (Number.isInteger(d.c) && d.c >= 0 && d.c < MAX_BOOKS) out.c = d.c;
   return out;
 }

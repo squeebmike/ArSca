@@ -38,5 +38,5 @@ whether it's a VRM or the jointed one.
 
 ## Books
 
-These aren't models. The books on the counters are this week's FOC covers, chosen in Avatar Studio under
-**BOOKS ON THE COUNTER**.
+These aren't models. Each host has a book box on their counter holding this week's FOC covers (loaded in
+Avatar Studio under **BOOK BOX**). The host reaches in and pulls out the next one.

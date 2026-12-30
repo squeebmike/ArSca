@@ -14,7 +14,7 @@ import { GestureWatcher, gestureIn } from './gestures.mjs';
 import { idlePose, evalMove, applyMove } from './moves.mjs';
 import { pickCharacter, uploadedVrmUrl, uploadVrm, uploadGear } from './uploads.mjs';
 import { PropSim, PropView, measureRig } from './props.mjs';
-import { counterBooks, cleanPropsConfig, PROPS_DEFAULTS, allGear, BOOKS_PER_SEAT } from './props-config.mjs';
+import { boxBooks, cleanPropsConfig, PROPS_DEFAULTS, allGear, loadBox, toggleBox } from './props-config.mjs';
 import { assignHands } from './solve.mjs';
 import { prepareFrame, measureArms } from './mirror-depth.mjs';
 import { pickHeld, handsBox, HeldTracker, holdGeometry, cropToJpeg, cleanHeld, sidesCode, HeldItem, HELD_TIMING, describeImage, bestCover } from './held.mjs';
@@ -62,7 +62,8 @@ function configureProps() {
   const { cfg, i, gear } = propsFor(), m = avatar?.propsM || null;
   loadCoverDescs(cfg?.books || []);
   props.view.setup(cfg, i, gear, m);
-  if (m) props.sim.configure(cfg?.on ? cfg.seats?.[i] : null, cfg?.on ? counterBooks(cfg, i) : [], m);
+  if (m) props.sim.configure(cfg?.on ? cfg.seats?.[i] : null, cfg?.on ? boxBooks(cfg, i) : [], m);
+  paintBooks();
 }
 function frame() {
   if (!avatar) return;
@@ -170,7 +171,8 @@ function render(now) {
     if (avatar.propsM) {
       props.sim.step(avatar, props.hands, dt, now, id => props.view.boxOf(id));
       const d = props.sim.wire(now);
-      props.view.draw(avatar, d.p, false);
+      props.view.draw(avatar, d.p, false, d.n);
+      if (d.n !== props.shownNext) { props.shownNext = d.n; paintBooks(); }
       if (now - props.sentAt >= 50 && d.p.length) {
         props.sentAt = now; local?.postMessage({ type: 'props', seat, d });
         if (link.on) try { link.ws.send(JSON.stringify({ type: 'props', d })); } catch { /* reconnects */ }
@@ -301,33 +303,30 @@ function saveProps(extra = {}) {
     seats: [0, 1].map(i => ({ hat: $('pr-hat' + i).value, glove: $('pr-glove' + i).value, hand: $('pr-hand' + i).value, mic: $('pr-mic' + i).value })), ...extra };
   if (control({ action: 'settings', avatar: { props: next } })) status('Props saved to the show.');
 }
-// This week's FOC books (the store's public preorder list), to put on the counters.
+// The book box: this week's FOC books (the store's public preorder list). Everything loaded goes in my box; tap a
+// cover to make it the next one out, x to take it out of my box.
 let bookList = [];
-function bookState() { return (lastAv?.props?.books || []).map(b => ({ ...b })); }
+const myIndex = () => Math.max(0, propsFor().i);
 function paintBooks() {
-  const grid = $('bk-grid'); if (!grid) return;
-  const on = bookState(), seen = new Set(on.map(b => b.img));
-  const all = [...on, ...bookList.filter(b => !seen.has(b.img))];
-  grid.replaceChildren(...all.map(b => {
-    const d = document.createElement('button'); d.type = 'button'; d.className = 'bk' + (b.seat === 0 ? ' s0' : b.seat === 1 ? ' s1' : '');
+  const grid = $('bk-grid'); if (!grid || !lastAv) return;
+  const books = lastAv.props?.books || [], me = myIndex(), bit = me === 1 ? 2 : 1;
+  const seen = new Set(books.map(b => b.img));
+  const all = [...books.map((b, i) => ({ ...b, i })), ...bookList.filter(b => !seen.has(b.img)).map(b => ({ ...b, box: 0, i: -1 }))];
+  const mine = all.filter(b => b.box & bit), rest = all.filter(b => !(b.box & bit));
+  $('bk-count').textContent = mine.length ? mine.length + ' in your box' : 'Your box is empty';
+  grid.replaceChildren(...[...mine, ...rest].map(b => {
+    const d = document.createElement('div'); d.className = 'bk' + (b.box & bit ? ' in' : '') + (b.i >= 0 && b.i === props.shownNext ? ' next' : '');
     const img = document.createElement('img'); img.src = b.img; img.loading = 'lazy'; img.alt = b.label || 'cover'; d.append(img);
     if (b.ratio) { const r = document.createElement('i'); r.textContent = '1:' + b.ratio; d.append(r); }
-    if (b.seat === 0 || b.seat === 1) { const t = document.createElement('b'); t.textContent = 'H' + (b.seat + 1); d.append(t); }
-    d.title = b.label || '';
-    d.onclick = () => cycleBook(b);
+    if (b.i >= 0 && b.i === props.shownNext) { const t = document.createElement('b'); t.textContent = 'NEXT'; d.append(t); }
+    if (b.box & bit) { const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.title = 'Take out of my box'; x.onclick = ev => { ev.stopPropagation(); saveProps({ books: toggleBox(books, b.img, me, false) }); }; d.append(x); }
+    d.title = b.label || ''; d.tabIndex = 0;
+    d.onclick = () => {
+      if (b.box & bit) { props.sim.setNext(b.i); props.shownNext = null; status('Next out of the box: ' + (b.label || 'that cover')); }
+      else saveProps({ books: toggleBox(books, b.img, me, true, b) });
+    };
     return d;
   }));
-}
-function cycleBook(b) {
-  const list = bookState(), at = list.findIndex(x => x.img === b.img);
-  const cur = at >= 0 ? list[at].seat : null, count = s => list.filter(x => x.seat === s && x.img !== b.img).length;
-  // Off -> host 1's counter -> host 2's counter -> off (skipping a full counter).
-  let next = cur === null ? 0 : cur === 0 ? 1 : null;
-  if (next === 0 && count(0) >= BOOKS_PER_SEAT) next = 1;
-  if (next === 1 && count(1) >= BOOKS_PER_SEAT) next = null;
-  const entry = { img: b.img, label: b.label, ratio: b.ratio || 0, seat: next };
-  if (at >= 0) { if (next === null) list.splice(at, 1); else list[at] = entry; } else if (next !== null) list.push(entry);
-  saveProps({ books: list.slice(-24) });
 }
 async function loadBooks() {
   if (!link.worker || !link.store) { status('Open this page from your avatar link to load the show\'s books.', true); return; }
@@ -335,10 +334,11 @@ async function loadBooks() {
   status('Loading this week\'s FOC books…');
   try {
     const d = await (await fetch(u)).json();
-    bookList = (d.families || []).flatMap(f => (f.variants || []).map(v => ({ img: v.coverImageUrl, label: (f.title || '') + (v.variantLabel ? ' · ' + v.variantLabel : ''), ratio: v.ratioThreshold > 1 ? v.ratioThreshold : 0, seat: null })))
+    bookList = (d.families || []).flatMap(f => (f.variants || []).map(v => ({ img: v.coverImageUrl, label: (f.title || '') + (v.variantLabel ? ' · ' + v.variantLabel : ''), ratio: v.ratioThreshold > 1 ? v.ratioThreshold : 0 })))
       .filter(b => /^https:\/\//.test(b.img || ''));
-    status(bookList.length + ' covers. Tap one to put it on a counter.');
-    paintBooks();
+    if (!bookList.length) { status('No books on the preorder list right now.', true); return; }
+    saveProps({ books: loadBox(lastAv?.props?.books || [], bookList, myIndex()) });
+    status(bookList.length + ' books in your box. Reach in and close your hand to pull one out.');
   } catch (e) { status('Could not load the books: ' + e.message, true); }
 }
 function bindProps() {
@@ -346,6 +346,7 @@ function bindProps() {
   for (const id of ['pr-on', 'pr-counter', 'pr-hat0', 'pr-glove0', 'pr-hand0', 'pr-mic0', 'pr-hat1', 'pr-glove1', 'pr-hand1', 'pr-mic1']) $(id).addEventListener('change', () => saveProps());
   $('pr-reset').onclick = () => { const { cfg, i } = propsFor(); props.sim.reset(cfg?.on ? cfg.seats?.[i] : null); status('Your props are back where they start.'); };
   $('bk-load').onclick = loadBooks;
+  $('bk-clear').onclick = () => saveProps({ books: loadBox(lastAv?.props?.books || [], [], myIndex()) });
   let picked = null;
   $('gear-file').addEventListener('change', e => { picked = e.target.files?.[0] || null; });
   $('gear-up').onclick = async () => {

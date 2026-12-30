@@ -17,7 +17,7 @@ const characterById = id => pickCharacter(id, avatar.characters);
 const roster = () => (Array.isArray(avatar.characters) && avatar.characters.length ? avatar.characters : CHARACTERS);
 import { HeldItem, cleanHeld } from './held.mjs';
 import { PropView, PropSim, measureRig } from './props.mjs';
-import { cleanPropsWire, counterBooks } from './props-config.mjs';
+import { cleanPropsWire, boxBooks } from './props-config.mjs';
 
 const $ = id => document.getElementById(id);
 const hash = new URLSearchParams(location.hash.slice(1));
@@ -47,7 +47,7 @@ for (const s of slots) {
 function refreshProps(s) {
   const m = s.rig?.propsM || null, cfg = avatar.props;
   s.props.setup(cfg, s.i, avatar.gear, m);
-  if (m) s.propStart.configure(cfg?.on ? cfg.seats?.[s.i] : null, cfg?.on ? counterBooks(cfg, s.i) : [], m);
+  if (m) s.propStart.configure(cfg?.on ? cfg.seats?.[s.i] : null, cfg?.on ? boxBooks(cfg, s.i) : [], m);
 }
 function rigFor(slot, id) {
   if (slot.rigs[id]) return Promise.resolve(slot.rigs[id]);
@@ -158,7 +158,7 @@ function onProps(seat, d) {
   const i = avatar.seats.findIndex(x => x.seat === seat); if (i < 0) return;
   const c = cleanPropsWire(d); if (!c) return;
   if (c.t && c.t === slots[i].propT) return; // the same update by both routes
-  slots[i].propT = c.t; slots[i].propState = c.p; slots[i].propAt = performance.now();
+  slots[i].propT = c.t; slots[i].propState = c.p; slots[i].propNext = c.n; slots[i].propAt = performance.now();
 }
 function onHeld(seat, d) {
   const i = avatar.seats.findIndex(x => x.seat === seat); if (i < 0) return;
@@ -235,7 +235,8 @@ function render(now) {
     s.held.update(s.rig, now, !liveSelect());
     // A seat that has gone quiet for a few seconds: everything shows where it starts.
     const propsFresh = now - s.propAt < 3000;
-    s.props.draw(liveSelect() ? null : s.rig, propsFresh ? s.propState : s.propStart.wire().p);
+    const pw = propsFresh ? { p: s.propState, n: s.propNext } : s.propStart.wire();
+    s.props.draw(liveSelect() ? null : s.rig, pw.p, true, pw.n);
   }
   for (const s of slots) if (!s.rig || !s.group.visible) { s.held.update(null, now, false); s.props.draw(null, null); }
   renderer.render(scene, camera);
