@@ -9367,6 +9367,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     if(a?.selectionCost?.zone==='graveyard'&&counters){extra.abilities.push({...a,zone:'graveyard',text:l,target:null,selectionCost:{...a.selectionCost,notSelf:true},
      effects:[{t:'returnSource',to:'field',tapped:!!mm[2],counters}]});return false;}
    }
+   // Commander batch 41: Haunted Dead, Stitchwing Skaab -- "{1}{B}, Discard two cards: Return this card from your graveyard to the battlefield [tapped]."
+   if(mm=/^([^:]+?(?:Discard|Sacrifice|Pay|Return|Tap|Remove)[^:]*): Return this card from your graveyard to the battlefield( tapped)?\.( Activate only as a sorcery\.)?$/.exec(l)){
+    const a=!abilityLine(l)&&abilityLine(mm[1]+': Draw a card.');
+    if(a&&a.effects?.length===1&&a.effects[0].t==='draw'&&!a.sac&&!a.exileSelf&&a.selectionCost?.zone!=='graveyard'){extra.abilities.push({...a,zone:'graveyard',sorcery:!!mm[3]||a.sorcery,text:l,target:null,effects:[{t:'returnSource',to:'field',tapped:!!mm[2],counters:{}}]});return false;}
+   }
    // (bot 13) Eagle's Rescue: "{2}{W/U}{W/U}: Return this card from your graveyard to the battlefield attached to target creature you control with power 1 or less. Activate only as a sorcery."
    if((mm=new RegExp('^'+COST+': Return this card from your graveyard to the battlefield attached to (target creature[^.]*)\\.( Activate only as a sorcery\\.)?$').exec(l))&&/\bAura\b/.test(type)){
     const r=effects('Untap '+mm[2]+'.');

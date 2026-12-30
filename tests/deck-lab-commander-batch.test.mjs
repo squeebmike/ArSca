@@ -521,3 +521,12 @@ console.log('Reveal a Dragon = behold');
   assert.equal(s.players[0].field.find(f=>f.id===c.id).counters.oil,2,'one oil counter removed');
   console.log('Remove an oil counter as a cost');
 }
+// ── Batch 41: "{1}{U}, Discard two cards: Return this card from your graveyard to the battlefield tapped." (Stitchwing Skaab) ──
+{
+  const sk=card('Stitchwing Skaab','Creature — Zombie Horror','Flying\n{1}{U}, Discard two cards: Return this card from your graveyard to the battlefield tapped.',{power:'3',toughness:'1'});auto(sk);
+  const {s,put}=table();const c=put(0,sk,'graveyard');put(0,card('Island','Basic Land — Island','({T}: Add {U}.)'));put(0,card('Island','Basic Land — Island','({T}: Add {U}.)'));
+  const h1=put(0,card('A','Instant',''),'hand'),h2=put(0,card('B','Instant',''),'hand');
+  E.activate(s,0,c.id,0,null,null,[h1.id,h2.id]);if(s.pending)E.lookDone(s,0,[h1.id,h2.id]);for(let k=0;k<4&&s.stack.length;k++)E.pass(s,s.priority);
+  const f=s.players[0].field.find(x=>x.name==='Stitchwing Skaab');assert.ok(f&&f.tapped,'returned tapped');assert.equal(s.players[0].hand.length,0);
+  console.log('Discard two: return from graveyard');
+}
