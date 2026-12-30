@@ -88,6 +88,7 @@ export async function decideOffer(env, deps, { storeId, offerId, action, note })
   const patch = fields => deps.db(`storefront_offers?id=eq.${encodeURIComponent(offer.id)}`, { method:'PATCH', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ ...fields, updated_at:at }) });
   if (offer.kind === 'request') {
     if (action !== 'close') return { status:400, body:{ ok:false, error:'A request can only be closed' } };
+    if (offer.status === 'paid') return { status:409, body:{ ok:false, error:'This quote is paid -- its order is in Storefront Orders' } };
     await patch({ status:'closed', decided_at:at, store_note:clean(note, 1000) || null });
     return { status:200, body:{ ok:true, status:'closed' } };
   }
@@ -149,4 +150,89 @@ export function offerCustomerEmail(offer, outcome, note = '') {
       ? `Thanks for ${what}. We can't do that one, so the hold on your card has been released.${note ? '\n\nFrom the store: ' + note : ''}`
       : `${what.charAt(0).toUpperCase() + what.slice(1)} expired before we could answer, so the hold on your card has been released. Sorry about that! Feel free to send another.`;
   return { subject: outcome === 'accepted' ? 'Offer accepted!' : outcome === 'declined' ? 'About your offer' : 'Your offer expired', text: text + '\n\nThe Mana Pocket' };
+}
+
+// ── QUOTES (store, 2026-12-30): "request the remark or buy a signed one ... list all blanks ... request a cover done
+// and budget. No prices and cant be bought until I approve it and they pick what they want. Then they pay.. then they
+// ship out." A remarque or commission request comes in with no price. The store sends a quote with one to
+// QUOTE_MAX_OPTIONS priced choices; the customer gets a private link, picks one, and pays through the normal website
+// checkout (charged right away). The paid order then ships or is picked up like any website order.
+export const QUOTE_DAYS = 14;
+export const QUOTE_MAX_OPTIONS = 4;
+
+export function cleanQuote(input) {
+  const options = (Array.isArray(input?.options) ? input.options : []).map(o => ({ label:clean(o?.label, 80), cents:Math.round(Number(o?.cents)) }))
+    .filter(o => o.label || o.cents);
+  if (!options.length) return { error:'Add at least one choice with a price' };
+  if (options.length > QUOTE_MAX_OPTIONS) return { error:`Up to ${QUOTE_MAX_OPTIONS} choices` };
+  for (const o of options) {
+    if (!o.label) return { error:'Every choice needs a description' };
+    if (!Number.isInteger(o.cents) || o.cents < 100 || o.cents > 1000000) return { error:'Prices are $1.00 to $10,000.00' };
+  }
+  return { options, note:clean(input?.note, 1000) };
+}
+
+const sameText = (a, b) => { a = String(a || ''); b = String(b || ''); if (!a || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+
+export function quoteCustomerEmail(row, url) {
+  const q = row.quote || {};
+  const lines = [`Hi ${row.customer_name || 'there'},`, '',
+    `Here is your quote for ${row.item_name || 'your art request'}:`, '',
+    ...(q.options || []).map((o, i) => `${i + 1}. ${o.label} -- ${usd(o.cents)}`),
+    q.note ? '\nFrom Shawn: ' + q.note : null, '',
+    'Pick the one you want and pay here (shipping or pickup is chosen at checkout):', url, '',
+    `This quote is good until ${String(q.expiresAt || '').slice(0, 10)}. Nothing is charged until you pay.`, '', 'The Mana Pocket'];
+  return { subject:'Your art quote from The Mana Pocket', text:lines.filter(v => v !== null).join('\n') };
+}
+
+// Dashboard: send (or resend with new prices) a quote on a request.
+export async function sendQuote(env, deps, { storeId, offerId, quote, now = Date.now() }) {
+  const q = cleanQuote(quote);
+  if (q.error) return { status:400, body:{ ok:false, error:q.error } };
+  const { data:rows } = await deps.db(`storefront_offers?id=eq.${encodeURIComponent(offerId)}&store_id=eq.${encodeURIComponent(storeId)}&select=*&limit=1`);
+  const row = rows?.[0];
+  if (!row) return { status:404, body:{ ok:false, error:'Request not found' } };
+  if (row.kind !== 'request') return { status:400, body:{ ok:false, error:'Only requests get quotes' } };
+  if (!['new', 'quoted'].includes(row.status)) return { status:409, body:{ ok:false, error:`This request is already ${row.status}` } };
+  if (!row.customer_email) return { status:400, body:{ ok:false, error:'This request has no email to send the quote to' } };
+  const token = row.status === 'quoted' && row.quote_token ? row.quote_token : deps.token();
+  const at = new Date(now).toISOString();
+  const saved = { options:q.options, note:q.note, sentAt:at, expiresAt:new Date(now + QUOTE_DAYS * 86400000).toISOString() };
+  await deps.db(`storefront_offers?id=eq.${encodeURIComponent(row.id)}&status=in.(new,quoted)`, { method:'PATCH', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ status:'quoted', quote:saved, quote_token:token, updated_at:at }) });
+  const url = deps.quoteUrl(row.id, token);
+  const m = quoteCustomerEmail({ ...row, quote:saved }, url);
+  try { await deps.sendEmail(row.customer_email, m.subject, m.text); }
+  catch (e) { return { status:502, body:{ ok:false, error:'Quote saved, but the email did not send: ' + e.message, url } }; }
+  return { status:200, body:{ ok:true, status:'quoted', url } };
+}
+
+// The customer's link: id + token. Paid quotes still open (to show they're paid); expired ones don't take payment.
+export async function loadQuote(deps, id, token, now = Date.now()) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(id || '')) || !/^[0-9a-f]{32,64}$/i.test(String(token || ''))) return { status:404, error:'Quote not found' };
+  const { data:rows } = await deps.db(`storefront_offers?id=eq.${encodeURIComponent(id)}&kind=eq.request&select=*&limit=1`);
+  const row = rows?.[0];
+  if (!row || !sameText(row.quote_token, token) || !['quoted', 'paid'].includes(row.status)) return { status:404, error:'Quote not found' };
+  const expired = row.status === 'quoted' && Date.parse(row.quote?.expiresAt || '') < now;
+  return { row, expired };
+}
+
+export function publicQuote(row, expired = false) {
+  const q = row.quote || {};
+  return { id:row.id, status:expired ? 'expired' : row.status, itemName:row.item_name || 'Art request', itemImage:/^https:\/\//i.test(String(row.item_image || '')) ? row.item_image : '',
+    options:(q.options || []).map(o => ({ label:o.label, cents:o.cents })), note:q.note || '', expiresAt:q.expiresAt || '', name:row.customer_name || '' };
+}
+
+// The quote line for checkout: the blank (or book) it's on, at the chosen price.
+export function quoteLine(row, option, item) {
+  return { itemId:item?.id || null, quantity:1, unitPrice:option.cents / 100, title:`${row.item_name || 'Art commission'} · ${option.label}`.slice(0, 240) };
+}
+
+// Payment went through (webhook or the page): the quote is paid; the store hears about it.
+export async function markQuotePaid(deps, { quoteId, saleId, now = Date.now() }) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(quoteId || ''))) return { ok:false };
+  const at = new Date(now).toISOString();
+  const { data:updated } = await deps.db(`storefront_offers?id=eq.${encodeURIComponent(quoteId)}&status=eq.quoted`, { method:'PATCH', headers:{ Prefer:'return=representation' }, body:JSON.stringify({ status:'paid', sale_id:saleId || null, decided_at:at, updated_at:at }) });
+  const row = updated?.[0];
+  if (row) await deps.notifyStore(row.store_id, 'Quote paid: ' + (row.item_name || 'art request'), [`${row.customer_name || 'A customer'} paid their quote for ${row.item_name || 'an art request'}.`, '', 'The order is in Storefront Orders, ready to make and ship or hand over.', '', 'Open the dashboard: MORE > ORDERS.'].join('\n')).catch(() => {});
+  return { ok:true, paid:!!row };
 }
