@@ -369,3 +369,11 @@ console.log('Reveal a Dragon = behold');
   assert(t.s.log.includes('Opponent mills 3.'),'defender milled 3');
   console.log('Gustcloak; defending player mills');
 }
+// ── Batch 25: aura death triggers using the creature's last power/toughness ──
+{
+  const inv=card('Murder Investigation','Enchantment — Aura','Enchant creature you control\nWhen enchanted creature dies, create X 1/1 white Soldier creature tokens, where X is its power.',{mana_cost:'{1}{W}',cmc:2});auto(inv);
+  const {s,put,resolve}=table();const bear=put(0,card('Ogre','Creature — Ogre','',{power:'3',toughness:'3'}));const a=put(0,inv);a.attachedTo=bear.id;
+  const bolt=put(1,card('Murder','Instant','Destroy target creature.'),'hand');s.priority=1;E.cast(s,1,bolt.id,bear.id);resolve();
+  assert.equal(s.players[0].field.filter(f=>f.name==='Soldier'||/Soldier/.test(f.type_line||'')).length,3,'3 Soldiers');
+  console.log('Aura death: X = its power');
+}

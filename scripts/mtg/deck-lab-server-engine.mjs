@@ -9789,6 +9789,11 @@ export function createDeckLabServerEngine(){
      const death=/^(?:When|Whenever) enchanted creature dies, (.+)$/.exec(line);
      if(aura&&death){
       {const b21=bot21AuraDeath(death[1]);if(b21){attachmentDeaths.push({...b21,text:line});continue;}}// (bot 21) Avatar Destiny
+      // Commander batch 25: "where X is its power/toughness" -- the enchanted creature's last-known power or toughness (Dying Wish, Murder Investigation, Fruit of the First Tree).
+      {const st=/\b(?:its|that creature['’]s) (power|toughness)\b/.exec(death[1]);
+       if(st&&!/\b999999\b/.test(death[1])){const t2=death[1].replace(/, where X is (?:its|that creature['’]s) (?:power|toughness)\.$/,'.').replace(/\b(?:life|damage) equal to (?:its|that creature['’]s) (?:power|toughness)\b/g,m=>'999999 '+m.split(' ')[0]).replace(/\bX\b/g,'999999');
+        const r=!/\b(?:its|that creature['’]s) (?:power|toughness)\b/.test(t2)&&effects(t2[0].toUpperCase()+t2.slice(1));
+        if(r&&r.kind!=='manual'&&r.effects?.length&&/999999/.test(JSON.stringify(r.effects))){attachmentDeaths.push({...r,deadStat:st[1],text:line});continue;}}}
       const rescue=/^return (?:that card|it) (?:to its owner['’]s hand|to the battlefield (?:tapped )?under (?:your|its owner['’]s) control)\.$/i.exec(death[1]);
       const selfBack=/^return (?:this card|CARDNAME) to its owner['’]s hand\.$/i.test(death[1]);
       const r=selfBack?{effects:[{t:'returnSource',to:'hand'}]}:rescue?{effects:[{t:'recoverEnchanted',to:/ hand/i.test(rescue[0])?'hand':'field',owner:!/ under your control/i.test(rescue[0]),tapped:/ tapped /i.test(rescue[0])}]}:effects(death[1]);
@@ -12955,6 +12960,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  const lastPower=profile.exileDeath?.bound||profile.diesBoundReturn||observers.some(({h})=>h.gainBy==='power')||deathTriggers.some(d=>d.reward?.effects?.some(e=>e.deathPower))?pw(c):0;// (bot 1) deathPower
   const lastToughness=observers.some(({h})=>h.gainBy==='toughness')?tg(c):0;
   const b21Power=zone==='graveyard'?bot21AttachedPower(s,c):0;// (bot 21) Avatar Destiny
+  const deadStats=zone==='graveyard'&&isCreature(c)?{power:Math.max(0,pw(c)),toughness:Math.max(0,tg(c))}:null;// Commander batch 25
   const selfDeparturePower=departureWatch.some(({h})=>h.selfOnly)?pw(c):0;// (bot 9) Syr Vondam
   // Kraven the Hunter (2026-12-24): was this the creature with the greatest power among its controller's creatures?
   const wasGreatest=controller>=0&&isCreature(c)&&s.players[controller].field.filter(isCreature).every(o=>o===c||pw(o)<=pw(c));
@@ -13084,7 +13090,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(zone==='graveyard'&&wasCre)for(const [seat,player] of s.players.entries())if(!player.eliminated)for(const a of player.field)
    if(a.attachedTo===c.id)for(const r of support(a).attachmentDeaths||[])
-    queueRulesTrigger(s,seat,a,{...r,effects:r.effects.map(e=>e.t==='recoverEnchanted'?{...e,card:c.id,graveEntry:c.graveEntry}:e.t==='b21MillPower'?{...e,n:b21Power}:e)});// (bot 21) b21MillPower
+    queueRulesTrigger(s,seat,a,{...r,effects:(r.deadStat&&deadStats?JSON.parse(JSON.stringify(r.effects).replace(/\b999999\b/g,String(deadStats[r.deadStat]))):r.effects).map(e=>e.t==='recoverEnchanted'?{...e,card:c.id,graveEntry:c.graveEntry}:e.t==='b21MillPower'?{...e,n:b21Power}:e)});// (bot 21) b21MillPower
   if(zone==='graveyard'&&wasCre&&!s.result)s.players.forEach((y,j)=>{for(const a of y.field.slice())if(a.attachedTo===c.id&&support(a).eqDies&&(!support(a).eqDiesSub||subtype(c,support(a).eqDiesSub))){log(s,a.name+' triggers ('+c.name+' died).');apply(s,j,a,support(a).eqDies,null);}});
   if(dies?.length){log(s,c.name+' dies: its ability triggers.');
    if(dies.some(e=>e.t==='borrowTop'))queueRulesTrigger(s,ctl,c,{text:'When CARDNAME dies.',effects:dies});
