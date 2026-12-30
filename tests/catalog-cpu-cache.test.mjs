@@ -43,6 +43,7 @@ import { catalogEdgeCache, storeAtEdge } from '../scripts/catalog-edge-cache.mjs
   assert.equal(stored.headers.get('Cache-Control'), 'public, max-age=86400');
   const second = await catalogEdgeCache(req, {}, page);
   assert.equal(await second.text(), '<h1>hi</h1>');
+  assert.equal(second.headers.get('Cache-Control'), 'public, max-age=300', 'cached copy still tells browsers 5 minutes');
   assert.equal(renders, 1, 'second visit served from the edge');
   const suggest = await catalogEdgeCache(new Request('https://www.themanapocket.com/sports/checklists?suggest=a'), {}, page);
   assert.equal(renders, 2, 'search suggestions are not cached');

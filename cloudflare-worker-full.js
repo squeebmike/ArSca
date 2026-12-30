@@ -117,7 +117,7 @@ import { byteriderStaffLocal } from './scripts/byterider-staff-local.mjs';
 import { handleBaseballCatalog } from './scripts/baseball-catalog-pages.mjs';
 import { handleFootballCatalog } from './scripts/football-catalog-pages.mjs';
 import { loadMtgSetCards } from './scripts/mtg/mtg-set-cards.mjs';
-import { catalogEdgeCache, storeAtEdge } from './scripts/catalog-edge-cache.mjs';
+import { catalogEdgeCache, storeAtEdge, fromEdge } from './scripts/catalog-edge-cache.mjs';
 import { handleSecretLairPages } from './scripts/secret-lair-pages.mjs';
 import { referenceHighlightsHtml } from './scripts/catalog-highlights.mjs';
 import { collectionToolsHtml } from './scripts/collection-tools.mjs';
@@ -9527,7 +9527,7 @@ async function routeRequest(request, env, ctx) {
     if (mtgSetMatch && request.method === 'GET') {
       const cacheKey = new Request(url.origin+url.pathname+'?catalog-stock=v1', request);
       const cached = await caches.default.match(cacheKey);
-      if (cached) return cached;
+      if (cached) return fromEdge(cached);
       if (!env.MTG_CATALOG_R2) return mtgComingSoonPage();
       const setCode = decodeURIComponent(mtgSetMatch[1]).toLowerCase();
       const manifestObject = await env.MTG_CATALOG_R2.get('mtg/manifest.json');
@@ -9554,7 +9554,7 @@ async function routeRequest(request, env, ctx) {
     if (mtgCardMatch && request.method === 'GET') {
       const cacheKey = new Request(url.origin+url.pathname+'?catalog-stock=v1', request);
       const cached = await caches.default.match(cacheKey);
-      if (cached) return cached;
+      if (cached) return fromEdge(cached);
       if (!env.MTG_CATALOG_R2) return mtgComingSoonPage();
       const setCode = decodeURIComponent(mtgCardMatch[1]).toLowerCase();
       const cardSlug = decodeURIComponent(mtgCardMatch[2]).toLowerCase();

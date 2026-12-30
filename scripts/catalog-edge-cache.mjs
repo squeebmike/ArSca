@@ -16,13 +16,21 @@ export function storeAtEdge(cache, key, response, waitUntil) {
   return out;
 }
 
+// A stored copy carries the one-day edge lifetime; browsers get the short one.
+export function fromEdge(hit) {
+  if(!hit) return hit;
+  const out = new Response(hit.body, hit);
+  out.headers.set('Cache-Control', 'public, max-age=' + BROWSER_TTL_SECONDS);
+  return out;
+}
+
 export async function catalogEdgeCache(request, ctx, produce) {
   const cache = typeof caches !== 'undefined' ? caches.default : null;
   const url = new URL(request.url);
   if(!cache || request.method !== 'GET' || url.searchParams.has('suggest') || url.searchParams.has('reference')) return produce();
   const key = new Request(url.origin + url.pathname + url.search + (url.search ? '&' : '?') + 'edge-cache=v1');
   const hit = await cache.match(key).catch(() => null);
-  if(hit) return hit;
+  if(hit) return fromEdge(hit);
   const response = await produce();
   if(!response || response.status !== 200) return response;
   const type = response.headers.get('Content-Type') || '';
