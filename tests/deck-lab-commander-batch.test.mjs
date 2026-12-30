@@ -239,3 +239,14 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   assert.equal(s.players[0].field.filter(f=>f.tapped).length,2);
   console.log('Pay {X}: Vigil for the Lost');
 }
+// ── Batch 15: triggers that work from the graveyard ("return this card from your graveyard") ──
+{
+  const spit=card('Spit Flame','Instant','Spit Flame deals 4 damage to target creature.\nWhenever a Dragon you control enters, you may pay {R}. If you do, return this card from your graveyard to your hand.');auto(spit);
+  const {s,put,resolve}=table();const sf=put(0,spit,'graveyard');put(0,card('Mountain','Basic Land — Mountain','({T}: Add {R}.)'));
+  const dr=put(0,card('Whelp','Creature — Dragon','',{power:'2',toughness:'2'}),'hand');E.cast(s,0,dr.id);resolve();
+  assert.equal(s.pending?.mode,'payOffer','the graveyard card triggers');E.lookDone(s,0,['pay']);resolve();
+  assert(s.players[0].hand.includes(sf),'back to hand');assert(!s.players[0].graveyard.includes(sf));
+  const t=table();const live=t.put(0,spit,'hand');const d2=t.put(0,card('Whelp','Creature — Dragon','',{power:'2',toughness:'2'}),'hand');E.cast(t.s,0,d2.id);t.resolve();
+  assert.notEqual(t.s.pending?.mode,'payOffer','not from the hand');
+  console.log('Graveyard triggers: Spit Flame');
+}

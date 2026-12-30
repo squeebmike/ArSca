@@ -12,6 +12,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
  const HANDLED=new Set([...KEYWORDS,...HANDLED_EXTRA,'decayed','two-headed coin','double','flare star','job select','graft','goad','ravenous','blitz','recruit','alliance','flurry','constellation','rally','enrage','survival','revolt','corrupted','coven','exploit','empower jace','eerie','adamant','detain','waterbend','partner','partner with','choose a background','friends forever','doctor\'s companion','squad','strange new worlds','phalanx commander','benediction of the omnissiah','suppressing fire','grav-cannon','endurant','sunburst','converge','collect evidence','blight','prepared','endure','offspring','bargain','gift','overload','ward','toxic','landfall','scry','surveil','mill','cycling','flashback','transmute','channel','bloodrush','learn','phasing','riot','unleash','devour','suspect','role token','embalm','eternalize','scavenge','reinforce','outlast','entwine','strive','casualty','replicate','conspire','battle cry','support','saddle','raid','kicker','equip','enchant','treasure','food','morbid','threshold','convoke','explore','transform','disturb','read ahead','investigate','compleated','crew','buyback','landwalk','bolster','protection','bushido','bloodthirst','regenerate','proliferate','annihilator','amplify','magecraft','afflict','monstrosity','spree','affinity','heroic','adapt','amass','improvise','delve','renown','mobilize','firebending','earthbend','airbend','evolve','connive','basic landcycling','plainscycling','islandcycling','swampcycling','mountaincycling','forestcycling','halflingcycling','wizardcycling','slivercycling','elfcycling','goblincycling','dragoncycling','zombiecycling','vampirecycling','dinosaurcycling','spiritcycling','landcycling','typecycling','afterlife','skulk']);
  for(const k of ['super nova'])HANDLED.add(k);// (bot 8) ability words
  const COST='((?:\\{(?:\\d+|[WUBRGC]|[WUBRG]/[WUBRG])\\})+)';
+ const GRAVE_HOOK_EVENTS=new Set(['enterWatch','filteredArrival','filteredCast','subtypeCast','colorCast','anyCast','oppCast','permanentDeath','typedDeath','deathWitness','filteredDeparture','graveArrival','discardWatch','playerEvent','groupHit','filteredHit','typedHit','opponentDamage','cycleEvent','sacrificed']);
  const ANY_COLOR=['W','U','B','R','G'],COLOR_OF={white:'W',blue:'U',black:'B',red:'R',green:'G'};
  const NUM={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,
   eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20};
@@ -8988,6 +8989,16 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     const r=effects(mm[2]);
     if(r){extra.b7AttackGrave={...r,subtype:mm[1],text:l};return false;}
    }
+   // Commander batch 15: any "When/Whenever EVENT, ... return this card from your graveyard ..." trigger works from the
+   // graveyard (Punishing Fire, Centaur Vinecrasher, Nether Traitor, Spit Flame, ...). The event is read by the ordinary
+   // trigger reader; only events dispatched through hooksOf (which also scans graveyards) are accepted.
+   if(/^(?:[A-Z][a-z]+(?: [a-z]+)? — )?(?:When|Whenever) /.test(l)&&/\b(?:this card from your graveyard|if this card is in your graveyard)\b/.test(l)){
+    let g=l.replace(/, if this card is in your graveyard,/,',');
+    if(g!==l)g=g.replace(/\breturn (?:it|this card) to your hand\b/,'return this card from your graveyard to your hand').replace(/\breturn (?:it|this card) to the battlefield\b/,'return this card from your graveyard to the battlefield');
+    const pr={};
+    if(!/\bwhile this card is in your graveyard\b/.test(g)&&permanentLine(g,pr)&&Object.keys(pr).join()==='hooks'&&pr.hooks.length===1&&GRAVE_HOOK_EVENTS.has(pr.hooks[0].on)&&/"returnSource"/.test(JSON.stringify(pr.hooks[0]))){
+     (extra.graveHooks||=[]).push(pr.hooks[0]);return false;}
+   }
    if(/^When CARDNAME dies, if it was a creature, return it to the battlefield under its owner['’]s control\. It['’]s an enchantment\.$/.test(l)){extra.enduring=true;return false;}
    // (bot 8) Tom, Bert, and William: the same, but it comes back as an artifact.
    if(/^When CARDNAME dies?, if (?:it was|they were) a creature, return (?:it|them) to the battlefield(?: under (?:its|their) owner['’]s control)?\. (?:It['’]s|They['’]re) an artifact\.$/.test(l)){extra.enduring='artifact';return false;}
@@ -12510,7 +12521,9 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
    if(miracle){log(s,(p?who(s,p)+' reveals ':'You reveal ')+drawnCard.name+' (miracle).');(s.tapTriggers||=[]).push({p,source:{id:drawnCard.id,name:drawnCard.name},r:{text:'Miracle '+miracle,effects:[{t:'revealCast',kind:'miracle',card:drawnCard.id,zone:'hand',costOverride:miracle}]}});}
    if(x.drawN===3)for(const f of x.field)for(const r of backupTriggers(f,'draws third'))(s.tapTriggers||=[]).push({p,source:f,r});}
   if(s.phase!=='opening')s.players.forEach((y,j)=>{if(y.eliminated)return;for(const f of y.field.slice())for(const h of support(f).hooks||[]){if(h.on==='youDraw'&&j===p&&(!h.nth||x.drawN===h.nth)&&(!h.nthAny||h.nthAny.includes(x.drawN))){if(h.r.target)trigger(s,j,f,h.r);else apply(s,j,f,h.r.effects,null);}if(h.on==='oppDrawTax'&&j!==p)queueRulesTrigger(s,j,f,{text:f.name+': pay {'+h.n+'} or its controller gets the reward.',effects:[{t:'drawTax',payer:p}]});if(h.on==='oppDraw'&&j!==p){loseLife(s,x,h.n);log(s,f.name+': '+(p?who(s,p)+' loses ':'you lose ')+h.n+' life.');}}});}
- function hooksOf(x,on){return x.field.flatMap(f=>(support(f).hooks||[]).filter(h=>h.on===on).map(h=>({f,h})));}
+ function hooksOf(x,on){const live=x.field.flatMap(f=>(support(f).hooks||[]).filter(h=>h.on===on).map(h=>({f,h})));
+  if(!GRAVE_HOOK_EVENTS.has(on))return live;// Commander batch 15: triggers that work from the graveyard
+  return [...live,...x.graveyard.flatMap(f=>(support(f).graveHooks||[]).filter(h=>h.on===on).map(h=>({f,h})))];}
  function mulligan(s,p,random){const x=s.players[p];if(s.phase!=='opening'||x.kept||x.mulligans>=7)throw Error('Cannot mulligan now.');x.library=shuffled([...x.hand,...x.library],random||(()=>shuffleRandom(s)));x.hand=[];x.mulliganCount=(x.mulliganCount||0)+1;x.mulligans=s.players.length>2?Math.max(0,x.mulliganCount-1):x.mulliganCount;for(let i=0;i<7;i++)draw(s,p);log(s,(p?who(s,p)+'':'You')+' mulligans to '+(7-x.mulligans)+'.');}
  function startFirstTurn(s){
   s.phase='main1';s.priority=s.active;
