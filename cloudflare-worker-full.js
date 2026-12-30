@@ -116,6 +116,8 @@ import { runStaffAsk, STAFF_LIMITS as BYTERIDER_STAFF_LIMITS, STAFF_MONTHLY_CAP_
 import { byteriderStaffLocal } from './scripts/byterider-staff-local.mjs';
 import { handleBaseballCatalog } from './scripts/baseball-catalog-pages.mjs';
 import { handleFootballCatalog } from './scripts/football-catalog-pages.mjs';
+import { loadMtgSetCards } from './scripts/mtg/mtg-set-cards.mjs';
+import { catalogEdgeCache, storeAtEdge } from './scripts/catalog-edge-cache.mjs';
 import { handleSecretLairPages } from './scripts/secret-lair-pages.mjs';
 import { referenceHighlightsHtml } from './scripts/catalog-highlights.mjs';
 import { collectionToolsHtml } from './scripts/collection-tools.mjs';
@@ -9479,24 +9481,24 @@ async function routeRequest(request, env, ctx) {
       }});if(response)return response;
     }
     if(url.pathname==='/secret-lair'||url.pathname.startsWith('/secret-lair/')||url.pathname==='/sitemap-secret-lair.xml') {
-      const response=await handleSecretLairPages(request,env,url,{ctx,escape:mtgEscapeHtml,slug:mtgSlugify,shell:mtgPageShell,listItems:()=>optionalCatalogInventory(signal=>fetchAllListableStorefrontItemsCached(env,ctx,signal)),available:isStorefrontItemAvailable});
+      const response=await catalogEdgeCache(request,ctx,()=>handleSecretLairPages(request,env,url,{ctx,escape:mtgEscapeHtml,slug:mtgSlugify,shell:mtgPageShell,listItems:()=>optionalCatalogInventory(signal=>fetchAllListableStorefrontItemsCached(env,ctx,signal)),available:isStorefrontItemAvailable}));
       if(response)return response;
     }
     if(url.pathname==='/sports/sets'||url.pathname==='/sitemap-sports-sets.xml'||/^\/(?:hockey|basketball)(?:\/|$)/.test(url.pathname)||/^\/sitemap-(?:hockey|basketball)\.xml$/.test(url.pathname)) {
-      const response=await handleLicensedSportsCatalog(request,env,url,{escape:mtgEscapeHtml,shell:mtgPageShell});
+      const response=await catalogEdgeCache(request,ctx,()=>handleLicensedSportsCatalog(request,env,url,{escape:mtgEscapeHtml,shell:mtgPageShell}));
       if(response)return response;
     }
     if(url.pathname==='/football'||url.pathname.startsWith('/football/')||url.pathname==='/sitemap-football.xml') {
-      const response=await handleFootballCatalog(request,env,url,{ctx,searchEbay:(query,campaignId,signal)=>fetchEbayActiveListings(env,query,{campaignId,listingType:'AllPurchasable',limit:50,signal}),escape:mtgEscapeHtml,slug:mtgSlugify,shell:mtgPageShell,listItems:()=>optionalCatalogInventory(signal=>fetchAllListableStorefrontItemsCached(env,ctx,signal)),available:isStorefrontItemAvailable});
+      const response=await catalogEdgeCache(request,ctx,()=>handleFootballCatalog(request,env,url,{ctx,searchEbay:(query,campaignId,signal)=>fetchEbayActiveListings(env,query,{campaignId,listingType:'AllPurchasable',limit:50,signal}),escape:mtgEscapeHtml,slug:mtgSlugify,shell:mtgPageShell,listItems:()=>optionalCatalogInventory(signal=>fetchAllListableStorefrontItemsCached(env,ctx,signal)),available:isStorefrontItemAvailable}));
       if(response)return response;
     }
     if(url.pathname==='/sports/checklists'||url.pathname==='/baseball'||url.pathname.startsWith('/baseball/')||url.pathname==='/sitemap-baseball.xml') {
-      const response=await handleBaseballCatalog(request,env,url,{ctx,searchEbay:(query,campaignId,signal)=>fetchEbayActiveListings(env,query,{campaignId,listingType:'AllPurchasable',limit:50,signal}),escape:mtgEscapeHtml,slug:mtgSlugify,shell:mtgPageShell,listItems:()=>optionalCatalogInventory(signal=>fetchAllListableStorefrontItemsCached(env,ctx,signal)),available:isStorefrontItemAvailable});
+      const response=await catalogEdgeCache(request,ctx,()=>handleBaseballCatalog(request,env,url,{ctx,searchEbay:(query,campaignId,signal)=>fetchEbayActiveListings(env,query,{campaignId,listingType:'AllPurchasable',limit:50,signal}),escape:mtgEscapeHtml,slug:mtgSlugify,shell:mtgPageShell,listItems:()=>optionalCatalogInventory(signal=>fetchAllListableStorefrontItemsCached(env,ctx,signal)),available:isStorefrontItemAvailable}));
       if(response)return response;
     }
     {const page=handleDeltaReignChecklist(request,url,{escape:mtgEscapeHtml,shell:mtgPageShell});if(page)return page;}
     if(url.pathname==='/pokemon'||url.pathname.startsWith('/pokemon/')||url.pathname==='/sitemap-pokemon.xml') {
-      const response=await handlePokemonCatalog(request,env,url,{escape:mtgEscapeHtml,slug:mtgSlugify,shell:mtgPageShell,listItems:()=>optionalCatalogInventory(signal=>fetchAllListableStorefrontItemsCached(env,ctx,signal)),available:isStorefrontItemAvailable});
+      const response=await catalogEdgeCache(request,ctx,()=>handlePokemonCatalog(request,env,url,{escape:mtgEscapeHtml,slug:mtgSlugify,shell:mtgPageShell,listItems:()=>optionalCatalogInventory(signal=>fetchAllListableStorefrontItemsCached(env,ctx,signal)),available:isStorefrontItemAvailable}));
       if(response)return response;
     }
 
@@ -9535,17 +9537,16 @@ async function routeRequest(request, env, ctx) {
       const sets = await gunzipJsonlFromR2(setsObject);
       const set = sets.find(s => String(s.setCode || '').toLowerCase() === setCode);
       if (!set) return mtgNotFoundPage('That MTG set was not found.');
-      const cards = await cachedReferenceSetCards(caches.default,manifest.files?.cards,setCode,async()=>{
+      const cards = await cachedReferenceSetCards(caches.default,manifest.files?.cards,setCode,()=>loadMtgSetCards(env.MTG_CATALOG_R2,manifest.files,setCode,async()=>{
         const cardsObject = await env.MTG_CATALOG_R2.get(manifest.files?.cards?.path || 'mtg/__missing__');
         const found=[];
         for await (const card of streamJsonlFromR2(cardsObject))if(String(card.setCode || '').toLowerCase()===setCode)found.push(card);
         return found;
-      },promise=>ctx.waitUntil(promise));
+      }),promise=>ctx.waitUntil(promise));
       cards.sort((a, b) => mtgCollectorSortKey(a.collectorNumber) - mtgCollectorSortKey(b.collectorNumber));
       const response = mtgHtmlResponse(renderMtgSetPage(set, cards, await optionalCatalogInventory(signal=>fetchAllListableStorefrontItemsCached(env,ctx,signal))));
-      response.headers.set('Cache-Control', 'public, max-age=60');
-      ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
-      return response;
+      // Crawlers walk tens of thousands of these pages; a day at the edge keeps CPU (billing) down.
+      return storeAtEdge(caches.default, cacheKey, response, promise => ctx.waitUntil(promise));
     }
 
     // GET /mtg/{setCode}/{cardSlug} -- a single card's price/detail page.
@@ -9560,17 +9561,16 @@ async function routeRequest(request, env, ctx) {
       const manifestObject = await env.MTG_CATALOG_R2.get('mtg/manifest.json');
       const manifest = manifestObject ? await manifestObject.json().catch(() => null) : null;
       if (!manifest || manifest.status !== 'ready') return mtgComingSoonPage();
-      const setCards=await cachedReferenceSetCards(caches.default,manifest.files?.cards,setCode,async()=>{
+      const setCards=await cachedReferenceSetCards(caches.default,manifest.files?.cards,setCode,()=>loadMtgSetCards(env.MTG_CATALOG_R2,manifest.files,setCode,async()=>{
         const cardsObject=await env.MTG_CATALOG_R2.get(manifest.files?.cards?.path || 'mtg/__missing__');
         const rows=[];for await(const card of streamJsonlFromR2(cardsObject))if(String(card.setCode || '').toLowerCase()===setCode)rows.push(card);
         return rows;
-      },promise=>ctx.waitUntil(promise));
+      }),promise=>ctx.waitUntil(promise));
       const found=setCards.find(card=>mtgCardSlug(card)===cardSlug);
       if (!found) return mtgNotFoundPage('That card was not found in this set.');
       const response = mtgHtmlResponse(renderMtgCardPage(found, await optionalCatalogInventory(signal=>fetchAllListableStorefrontItemsCached(env,ctx,signal))));
-      response.headers.set('Cache-Control', 'public, max-age=60');
-      ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
-      return response;
+      // Crawlers walk tens of thousands of these pages; a day at the edge keeps CPU (billing) down.
+      return storeAtEdge(caches.default, cacheKey, response, promise => ctx.waitUntil(promise));
     }
 
     // GET /item/{id} -- server-rendered detail page for one real, for-sale

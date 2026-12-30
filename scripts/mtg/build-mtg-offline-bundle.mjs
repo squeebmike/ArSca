@@ -5,7 +5,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Readable } from 'node:stream';
-import { createGzip, createGunzip } from 'node:zlib';
+import { createGzip, createGunzip, gzipSync } from 'node:zlib';
 import readline from 'node:readline';
 import { parser } from 'stream-json';
 import { streamArray } from 'stream-json/core/streamers/stream-array.js';
@@ -133,6 +133,8 @@ const marketPricesPath = path.join(bundleDir, 'market-prices-scryfall.jsonl.gz')
 const pricesPath = path.join(bundleDir, 'prices-pricecharting.jsonl.gz');
 const linksPath = path.join(bundleDir, 'links-scryfall-pricecharting.jsonl.gz');
 const setsPath = path.join(bundleDir, 'sets.jsonl.gz');
+const cardsBySetPath = path.join(bundleDir, 'cards-by-set.gz');
+const cardsBySetIndexPath = path.join(bundleDir, 'cards-by-set-index.json');
 const reportPath = path.join(bundleDir, 'build-report.json');
 const manifestPath = path.join(outputRoot, 'mtg', 'manifest.json');
 
@@ -187,6 +189,32 @@ for await (const row of csv) {
 }
 await priceWriter.close();
 
+// One gzip member per set, plus a byte-range index, so a Worker cache miss for one
+// set page reads only that set instead of unzipping every card (CPU cost).
+log('Writing per-set card ranges');
+{
+  const bySet = new Map();
+  const lines = readline.createInterface({ input:fs.createReadStream(cardsPath).pipe(createGunzip()), crlfDelay:Infinity });
+  for await (const line of lines) {
+    if(!line.trim()) continue;
+    const code = String(JSON.parse(line).setCode || '').toLowerCase();
+    if(!code) continue;
+    if(!bySet.has(code)) bySet.set(code, []);
+    bySet.get(code).push(line);
+  }
+  const out = fs.openSync(cardsBySetPath, 'w');
+  const index = {};
+  let offset = 0;
+  for(const [code, rows] of [...bySet].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const chunk = gzipSync(rows.join('\n') + '\n');
+    fs.writeSync(out, chunk);
+    index[code] = { offset, length:chunk.length, count:rows.length };
+    offset += chunk.length;
+  }
+  fs.closeSync(out);
+  await fsp.writeFile(cardsBySetIndexPath, JSON.stringify({ format:'gzip-member-per-set', sets:index }));
+}
+
 const setWriter = gzipWriter(setsPath);
 for(const set of [...setMap.values()].sort((a, b) => String(b.releasedAt).localeCompare(String(a.releasedAt)))) await setWriter.write(set);
 await setWriter.close();
@@ -217,6 +245,7 @@ await linkWriter.close();
 const descriptors = {
   cards:await fileDescriptor(cardsPath, cardCount), prices:await fileDescriptor(pricesPath, prices.length),
   marketPrices:await fileDescriptor(marketPricesPath, cardCount), links:await fileDescriptor(linksPath, linkStats.autoLinked), sets:await fileDescriptor(setsPath, setMap.size),
+  cardsBySet:await fileDescriptor(cardsBySetPath, cardCount), cardsBySetIndex:await fileDescriptor(cardsBySetIndexPath, setMap.size),
 };
 const report = {
   category:'mtg', version, generatedAt, totalScryfallCards:cardCount, totalPriceChartingProducts:prices.length,
