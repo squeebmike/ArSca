@@ -266,3 +266,18 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   const back=t.s.players[0].field.find(f=>f.name==='Tenacious Dead');assert(back&&back.tapped,'back tapped');
   console.log('Graveyard upkeep; pay to return on death');
 }
+// ── Batch 17: "sacrifice it unless you sacrifice / return / discard ..." ──
+{
+  const rathi=card('Rathi Dragon','Creature — Dragon','Flying\nWhen Rathi Dragon enters, sacrifice it unless you sacrifice two Mountains.',{power:'5',toughness:'5',keywords:['Flying']});auto(rathi);
+  const {s,put,resolve}=table();const m1=put(0,card('Mountain','Basic Land — Mountain','({T}: Add {R}.)')),m2=put(0,card('Mountain','Basic Land — Mountain','({T}: Add {R}.)')),m3=put(0,card('Mountain','Basic Land — Mountain','({T}: Add {R}.)'));
+  const d=put(0,rathi,'hand');E.cast(s,0,d.id);resolve();
+  assert.equal(s.pending?.mode,'effectChoice');assert(s.pending.ids.includes('sac'));E.lookDone(s,0,[m1.id]);resolve();
+  assert.equal(s.pending?.mode,'effectChoice','pick the second Mountain');assert(!s.pending.ids.includes('sac'),'committed');E.lookDone(s,0,[m2.id]);resolve();
+  assert(s.players[0].field.some(f=>f.name==='Rathi Dragon'),'kept');assert.equal(s.players[0].field.filter(f=>f.name==='Mountain').length,1);
+  const t=table();t.put(0,card('Mountain','Basic Land — Mountain','({T}: Add {R}.)'));const d2=t.put(0,rathi,'hand');E.cast(t.s,0,d2.id);t.resolve();
+  assert(!t.s.players[0].field.some(f=>f.name==='Rathi Dragon'),'one Mountain: sacrificed');
+  const hawk=card('Glint Hawk','Creature — Bird','Flying\nWhen Glint Hawk enters, sacrifice it unless you return an artifact you control to its owner\'s hand.',{power:'2',toughness:'2'});auto(hawk);
+  const u=table();const art=u.put(0,card('Bauble','Artifact',''));const h=u.put(0,hawk,'hand');E.cast(u.s,0,h.id);u.resolve();E.lookDone(u.s,0,[art.id]);u.resolve();
+  assert(u.s.players[0].hand.some(c=>c.name==='Bauble'),'artifact back in hand');assert(u.s.players[0].field.some(f=>f.name==='Glint Hawk'));
+  console.log('Sacrifice unless you sacrifice/return');
+}

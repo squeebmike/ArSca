@@ -1716,6 +1716,15 @@ export function createDeckLabServerEngine(){
   if(m=/^(tap|sacrifice) (?:it|CARDNAME) unless you pay (\d+) life$/i.exec(t))return {e:{t:'payOffer',cost:'',life:Number(m[2]),label:'Pay '+m[2]+' life',reward:{effects:[]},decline:[{t:m[1].toLowerCase()==='tap'?'tapSelf':'sacSelf'}]}};
   // Commander batch 3 (2026-12-30): Fallow Wurm, Hidden Horror, Mercenary Knight, Drekavac.
   if(m=/^sacrifice (?:it|CARDNAME) unless you discard an? (land|creature|noncreature|artifact|enchantment|instant|sorcery) card$/i.exec(t)){const spec=cardSpec(m[1].toLowerCase()+' card');if(spec)return {e:{t:'sacUnlessDiscard',spec,kind:m[1].toLowerCase()}};}
+  // Commander batch 17: "sacrifice it unless you sacrifice two Mountains / return an artifact you control to its owner's hand /
+  // discard two cards [at random]" (Rathi Dragon, Vulshok War Boar, Hecatomb, Glint Hawk, Quickling, Avatar of Discord, Balduvian Horde).
+  {const su=/^sacrifice (?:it|CARDNAME) unless you (sacrifice|return|discard) (an?|another|one|two|three|four) ((?:basic )?(?:land|creature|artifact|enchantment|Plains|Island|Swamp|Mountain|Forest|card)s?)( you control)?( to (?:its|their) owners?['’]s? hand)?( at random)?$/i.exec(t);
+   if(su){const kind=su[1].toLowerCase(),n=su[2]==='another'?1:num(su[2]),noun=su[3].replace(/s$/,'').replace(/^Plain$/,'Plains'),other=su[2]==='another';
+    const sub=/^(Plains|Island|Swamp|Mountain|Forest)$/.exec(noun),ty=sub?null:noun.toLowerCase();
+    const okKind=kind==='discard'?ty==='card'&&!su[4]&&!su[5]:ty!=='card'&&(kind==='sacrifice'?!su[5]&&!su[6]:!!su[5]&&!su[6]);
+    if(n>0&&okKind)return {e:{t:'sacUnlessCost',kind,n,random:!!su[6],other,
+     spec:kind==='discard'?null:{parts:[sub?{type:'permanent',subtype:sub[1]}:{type:ty==='basic land'?'land':ty,...(ty==='basic land'?{basic:true}:{})}]},
+     any:kind==='return'&&!su[4]}};}}
   if(m=/^sacrifice (?:it|CARDNAME) unless you pay ((?:\{(?:\d+|[WUBRGC])\})+)$/i.exec(t))return {e:{t:'payOffer',cost:m[1],life:0,label:'Pay '+m[1]+' (or sacrifice it)',reward:{effects:[]},decline:[{t:'sacSelf'}]}};
   // Seismic Stomp, Falter, Magmatic Chasm (2026-12-24).
   if(m=/^creatures( without flying)?( your opponents control)? can['’]t block this turn$/i.exec(t))return {e:{t:'pumpAll',who:m[2]?'opp':'all',p:0,q:0,kw:['cant-block'],...(m[1]?{noFly:true}:{})}};
@@ -19309,6 +19318,28 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='setSourceShield'){const c=s.players.flatMap(x=>x.field).find(f=>f.id===e.id)||s.stack.find(it=>it.card?.id===e.id)?.card;
     (s.players[p].sourceShields||=[]).push({id:e.id,turn:s.turn,by:source.name});log(s,source.name+': the next damage '+(c?.name||'that source')+' would deal to '+(p?who(s,p):'you')+' this turn is prevented.');continue;}
+   if(e.t==='sacUnlessCost'){// Commander batch 17
+    const x=s.players[p],me=onField(s,source.id),rest=list.slice(i+1),chosen=e.chosen||[];if(!me&&!chosen.length)continue;
+    const pool=e.kind==='discard'?x.hand:e.any?s.players.flatMap(y=>y.field):x.field;
+    const elig=pool.filter(c=>!chosen.includes(c.id)&&(e.kind==='discard'||(!e.other||c.id!==source.id)&&matchesPermanent(s,c,e.spec)&&(!e.spec.parts[0].basic||/\bBasic\b/.test(c.type_line||''))));
+    const need=e.n-chosen.length,noun=e.kind==='discard'?'card':e.spec.parts[0].subtype||e.spec.parts[0].type;
+    const pay=ids=>{const cards=ids.map(id=>pool.find(c=>c.id===id)).filter(Boolean);
+     if(e.kind==='discard')doDiscard(s,p,ids);
+     else if(e.kind==='sacrifice')for(const c of cards){sacrificePermanent(s,c);log(s,c.name+' is sacrificed ('+source.name+').');}
+     else for(const c of cards){if(s.players.some(y=>y.field.includes(c))){leaveField(s,c,'hand');log(s,c.name+' returns to its owner’s hand ('+source.name+').');}}};
+    if(!need){pay(chosen);continue;}
+    if(elig.length<need){if(!chosen.length){apply(s,p,source,[{t:'sacSelf'},...rest],allTargets);return;}continue;}
+    if(e.random){const order=shuffled(elig,()=>shuffleRandom(s));const ids=order.slice(0,need).map(c=>c.id);
+     if(botSeat(s,p)){pay(ids);continue;}
+     s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Discard '+e.n+' at random or sacrifice it',ids:['pay','sac'],choices:[{id:'pay',label:'Discard '+e.n+' at random'},{id:'sac',label:'Sacrifice '+source.name}],
+      choice:{t:'applyChoice',options:{pay:[{t:'sacUnlessCost',kind:'discard',n:need,chosen:ids,spec:null}],sac:[{t:'sacSelf'}]}},source,rest,target:allTargets};return;}
+    if(botSeat(s,p)){const cheap=elig.slice().sort((a,b)=>Number(a.cmc||0)-Number(b.cmc||0)).slice(0,need),worth=cheap.reduce((k,c)=>k+Number(c.cmc||0)+(isLand(c)&&e.kind==='sacrifice'?2:0),0);
+     if(worth<=Number(me?.cmc||source.cmc||0)+1){pay([...chosen,...cheap.map(c=>c.id)]);continue;}apply(s,p,source,[{t:'sacSelf'},...rest],allTargets);return;}
+    const verb=e.kind==='discard'?'Discard ':e.kind==='sacrifice'?'Sacrifice ':'Return ',opts={};for(const c of elig)opts[c.id]=[{...e,chosen:[...chosen,c.id]}];
+    const choices=elig.map(c=>({id:c.id,label:verb+c.name}));if(!chosen.length){opts.sac=[{t:'sacSelf'}];choices.push({id:'sac',label:'Sacrifice '+source.name+' instead'});}
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · '+verb+(need>1?need+' more ':'a ')+noun+(need>1?'s':'')+(chosen.length?'':' or sacrifice it'),ids:choices.map(c=>c.id),choices,
+     choice:{t:'applyChoice',options:opts},source,rest,target:allTargets};return;
+   }
    if(e.t==='sacUnlessDiscard'){
     const x=s.players[p],ok=x.hand.filter(c=>cardMatchesSpec(c,e.spec)),rest=list.slice(i+1);
     const options={sac:[{t:'sacSelf'}]};for(const c of ok)options[c.id]=[{t:'discardId',id:c.id}];
