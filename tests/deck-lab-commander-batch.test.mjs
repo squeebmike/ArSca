@@ -485,3 +485,12 @@ console.log('Reveal a Dragon = behold');
   assert(b.s.players[0].field.some(f=>f.name==='Azorius Herald'),'blue spent: stays');
   console.log('Sacrifice unless {U} was spent');
 }
+// ── Batch 37: "attacking Warriors get +1/+1 until end of turn" (Blaring Captain) ──
+{
+  const bc=card('Blaring Captain','Creature — Human Warrior','Whenever Blaring Captain attacks, attacking Warriors get +1/+1 until end of turn.',{power:'2',toughness:'2'});auto(bc);
+  const {s,put}=table();const c=put(0,bc),w=put(0,card('Grunt','Creature — Orc Warrior','',{power:'1',toughness:'1'})),b=put(0,card('Bear','Creature — Bear','',{power:'2',toughness:'2'}));
+  s.phase='attack';E.attack(s,0,[c.id,w.id,b.id]);
+  for(let k=0;k<6&&s.phase!=='block';k++){if(s.pending){E.lookDone(s,s.pending.controller,[s.pending.ids?.[0]]);continue;}E.pass(s,s.priority);}
+  assert.equal(E.pw(s.players[0].field.find(f=>f.id===w.id)),2,'attacking Warrior pumped');assert.equal(E.pw(s.players[0].field.find(f=>f.id===b.id)),2,'Bear not pumped');
+  console.log('Attacking Warriors get +1/+1');
+}

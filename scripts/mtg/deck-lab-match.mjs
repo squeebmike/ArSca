@@ -706,6 +706,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    return {e:{t:'pump',self:true,p:0,q:0,kw:['evade:'+m[1]]}};
   if(m=/^attacking creatures get ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(t))
    return {e:{t:'pumpAll',who:'all',p:Number(m[1]),q:Number(m[2]),kw:[],attacking:true}};
+  // Commander batch 37: "attacking Warriors / red creatures [you control] get +N/+N [and gain K] until end of turn" (Blaring Captain).
+  if(!effect.noAtkPump&&(m=/^attacking (.+?)( you control)? get ([+-]\d+)\/([+-]\d+)(?: and gain (.+?))? until end of turn$/i.exec(t))&&(()=>{effect.noAtkPump=true;try{return !effect(t);}finally{effect.noAtkPump=false;}})()&&!/^creatures$/i.test(m[1])&&!/\b(?:and|or|other|each)\b/i.test(m[1])){
+   const sing=m[1].replace(/ies$/,'y').replace(/(creature|[A-Z][a-z]+?)s$/,'$1').replace(/^(.*[a-z])s$/,'$1'),target=permanentTarget(/creature/i.test(sing)?sing:sing+' creature'),kw=m[5]?kwList(m[5]):[];
+   if(target&&kw)return {e:{t:'pumpAll',who:m[2]?'mine':'all',p:Number(m[3]),q:Number(m[4]),kw,attacking:true,spec:JSON.parse(target.slice(12))}};}
   if(m=/^attacking creatures you control get ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(t))return {e:{t:'pumpAll',who:'mine',p:Number(m[1]),q:Number(m[2]),kw:[],attacking:true}};
   if(m=/^(CARDNAME|it|target (creature or enchantment|permanent|creature|merfolk)( you control)?) gains protection from the color of your choice until end of turn$/i.exec(t)){
    const type=m[2]?.toLowerCase(),own=!!m[3],target=type?(own?'perm-own:':'perm:')+type.replace(' or ',','):null;
@@ -21075,7 +21079,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
-   if(e.t==='pumpAll'){s.players.forEach((x,i)=>{if(e.who==='target'?i!==tp:e.who!=='all'&&(e.who==='mine')!==(i===p))return;for(const c of x.field)if(isCreature(c)&&(!e.attacking||s.attackers.includes(c.id))&&(!e.other||c.id!==source.id)&&!(e.pow&&pw(c)<e.pow)&&!(e.noFly&&has(c,'flying'))&&!(e.notType&&subtype(c,e.notType))){boostCard(s,p,c,e);}});continue;}
+   if(e.t==='pumpAll'){s.players.forEach((x,i)=>{if(e.who==='target'?i!==tp:e.who!=='all'&&(e.who==='mine')!==(i===p))return;for(const c of x.field)if(isCreature(c)&&(!e.attacking||s.attackers.includes(c.id))&&(!e.spec||matchesPermanent(s,c,e.spec))&&(!e.other||c.id!==source.id)&&!(e.pow&&pw(c)<e.pow)&&!(e.noFly&&has(c,'flying'))&&!(e.notType&&subtype(c,e.notType))){boostCard(s,p,c,e);}});continue;}
    if(e.t==='forceBlocked'){
     for(const c of e.all?s.attackers.map(id=>onField(s,id)).filter(Boolean):t?[t]:[])if(!s.blocks[c.id]){
      s.blocks[c.id]=[];
