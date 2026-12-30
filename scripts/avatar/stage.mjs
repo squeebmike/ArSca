@@ -10,7 +10,11 @@ import { createMannequin, loadVrm } from './rig.mjs';
 import { decodeFrame } from './wire.mjs';
 import { idlePose, evalMove, applyMove } from './moves.mjs';
 import { AVATAR_DEFAULTS, VERSUS_MS, gestureMove } from './avatar-room.mjs';
-import { CHARACTERS, characterById } from './characters.mjs';
+import { CHARACTERS } from './characters.mjs';
+import { pickCharacter, uploadedVrmUrl } from './uploads.mjs';
+// Built-in or uploaded, from the room's own list.
+const characterById = id => pickCharacter(id, avatar.characters);
+const roster = () => (Array.isArray(avatar.characters) && avatar.characters.length ? avatar.characters : CHARACTERS);
 import { HeldItem, cleanHeld } from './held.mjs';
 
 const $ = id => document.getElementById(id);
@@ -36,8 +40,13 @@ function rigFor(slot, id) {
   if (slot.loading[id]) return slot.loading[id];
   const c = characterById(id) || CHARACTERS[0];
   const base = new URL('../../', import.meta.url).href;
-  const p = (c.kind === 'mannequin' ? Promise.resolve(createMannequin({ suit: parseInt(c.color.slice(1), 16) })) : loadVrm(base + c.file))
-    .then(r => { slot.rigs[id] = r; return r; })
+  const p = (c.kind === 'mannequin' ? Promise.resolve(createMannequin({ suit: parseInt(c.color.slice(1), 16) }))
+    : c.kind === 'upload' ? uploadedVrmUrl({ worker, store, token }, c.id).then(u => loadVrm(u))
+      // The dashboard preview has no avatar link to fetch with (and a failed download shouldn't leave a hole): a
+      // mannequin in that host's colour stands in, and isn't kept, so the next pick tries again.
+      .catch(e => { note('Could not load ' + c.name + ': ' + e.message); const m = createMannequin({ suit: parseInt(c.color.slice(1), 16) }); m.standIn = true; return m; })
+    : loadVrm(base + c.file))
+    .then(r => { if (!r.standIn) slot.rigs[id] = r; return r; })
     .finally(() => { delete slot.loading[id]; });
   slot.loading[id] = p; return p;
 }
@@ -91,7 +100,7 @@ function applyAvatar(next) {
   avatar = { ...AVATAR_DEFAULTS, ...next };
   const sel = liveSelect();
   // During the select screen each side shows the character under its cursor.
-  slots.forEach((s, i) => wear(s, sel?.phase === 'pick' ? (CHARACTERS[sel.cursor[i]] || CHARACTERS[0]).id : avatar.seats[i].character));
+  slots.forEach((s, i) => wear(s, sel?.phase === 'pick' ? (roster()[sel.cursor[i]] || roster()[0]).id : avatar.seats[i].character));
   for (const [i, t] of slots.map(s => s.tag).entries()) if (t) { t.textContent = avatar.seats[i].name; t.style.setProperty('--c', (characterById(avatar.seats[i].character) || CHARACTERS[0]).color); }
   paintSelect(prevSel, sel);
   frameShot();
@@ -101,7 +110,7 @@ function paintSelect(prev, sel) {
   box.hidden = !(sel && sel.phase === 'pick');
   if (sel && sel.phase === 'pick') {
     const key = sel.cursor.join() + sel.locked.join();
-    $('grid').replaceChildren(...CHARACTERS.map((c, i) => {
+    $('grid').replaceChildren(...roster().map((c, i) => {
       const d = document.createElement('div'); d.className = 'tile'; d.style.setProperty('--c', c.color);
       d.innerHTML = '<b></b><small></small>'; d.querySelector('b').textContent = c.name; d.querySelector('small').textContent = c.tag || '';
       sel.cursor.forEach((at, p) => { if (at === i) { d.classList.add('p' + (p + 1)); const m = document.createElement('i'); m.className = 'mark p' + (p + 1); m.textContent = (sel.locked[p] ? '✔ ' : '') + 'P' + (p + 1); d.append(m); } });

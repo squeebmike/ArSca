@@ -1,3 +1,37 @@
+import { UPLOAD_ID, MAX_UPLOAD_BYTES, uploadKey, looksLikeVrm } from './avatar/avatar-room.mjs';
+
+// GET ?id=up-… streams the file; POST ?seat=&name= with the .vrm as the body saves it and puts that host in it.
+async function avatarFile(request,env,deps,url,room,storeId) {
+  const bucket=env.MTG_CATALOG_R2;
+  if (!bucket) return deps.json({ok:false,error:'Avatar storage is not set up'},503);
+  const token=String(request.headers.get('Authorization')||'').replace(/^Bearer\s+/i,'');
+  if (!await room.checkAvatarToken(token)) return deps.json({ok:false,error:'Expired or revoked avatar link'},403);
+  if (request.method==='GET') {
+    const id=String(url.searchParams.get('id')||'');
+    if (!UPLOAD_ID.test(id) || !await room.hasAvatarUpload(id)) return deps.json({ok:false,error:'Avatar not found'},404);
+    const obj=await bucket.get(uploadKey(storeId,id));
+    if (!obj) return deps.json({ok:false,error:'Avatar not found'},404);
+    // Each upload gets a new id, so a browser may keep its copy.
+    return new Response(obj.body,{headers:{'Content-Type':'model/gltf-binary','Cache-Control':'private, max-age=31536000, immutable','Access-Control-Allow-Origin':'*'}});
+  }
+  if (request.method!=='POST') return deps.json({ok:false,error:'Not found'},404);
+  const size=Number(request.headers.get('Content-Length')||0);
+  if (size>MAX_UPLOAD_BYTES) return deps.json({ok:false,error:'Avatar file is over 60 MB'},413);
+  const bytes=new Uint8Array(await request.arrayBuffer());
+  if (bytes.length>MAX_UPLOAD_BYTES) return deps.json({ok:false,error:'Avatar file is over 60 MB'},413);
+  if (!looksLikeVrm(bytes)) return deps.json({ok:false,error:'That is not a .vrm file'},400);
+  const id='up-'+[...crypto.getRandomValues(new Uint8Array(8))].map(b=>b.toString(16).padStart(2,'0')).join('');
+  await bucket.put(uploadKey(storeId,id),bytes,{httpMetadata:{contentType:'model/gltf-binary'}});
+  try {
+    const r=await room.addAvatarUpload({id,name:String(url.searchParams.get('name')||'').slice(0,40),seat:String(url.searchParams.get('seat')||'')});
+    for (const old of r.dropped||[]) await bucket.delete(uploadKey(storeId,old)).catch(()=>{});
+    return deps.json({ok:true,id,avatar:r.avatar});
+  } catch (e) {
+    await bucket.delete(uploadKey(storeId,id)).catch(()=>{});
+    return deps.json({ok:false,error:/^Avatar/.test(String(e?.message))?e.message:'Could not save the avatar'},400);
+  }
+}
+
 export async function handleLiveStudio(request,env,deps,url) {
   const originalJson=deps.json;
   deps={...deps,json:(data,status=200)=>originalJson(data,status,{'Cache-Control':'no-store'})};
@@ -5,6 +39,8 @@ export async function handleLiveStudio(request,env,deps,url) {
   const storeId=String(url.searchParams.get('store_id') || '');
   if (!/^[0-9a-f-]{36}$/i.test(storeId)) return deps.json({ok:false,error:'Valid store ID required'},400);
   const room=env.MANA_LIVE_STUDIO.getByName(storeId);
+  // Avatar Studio: a host's own .vrm, uploaded and fetched on the avatar link (no dashboard login on that page).
+  if (url.pathname==='/live-studio/avatar-file') return avatarFile(request,env,deps,url,room,storeId);
   // This socket accepts only an overlay credential as its first frame. It never accepts controls.
   if (url.pathname==='/live-studio/socket' && request.method==='GET') return room.fetch(request);
   const auth=await deps.requireStoreUser(request,env,storeId,['owner','admin','manager']);

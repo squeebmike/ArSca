@@ -16,7 +16,7 @@
   h1{margin:0 0 2px;font:900 15px/1.2 system-ui;letter-spacing:.06em;color:var(--g)}
   .seat{font-size:11px;color:var(--dim);margin-bottom:10px}
   label{display:block;font-size:11px;color:var(--dim);margin:8px 0 3px}
-  select,button,input[type=file]{width:100%;font:inherit;color:var(--text);background:#1d1230;border:1px solid var(--line);border-radius:8px;padding:7px 8px}
+  select,button,input[type=file],input[type=number],input[type=text]{width:100%;font:inherit;color:var(--text);background:#1d1230;border:1px solid var(--line);border-radius:8px;padding:7px 8px}
   button{cursor:pointer;font-weight:700;letter-spacing:.03em}
   button.go{background:rgba(24,255,180,.14);border-color:rgba(24,255,180,.5);color:var(--g)}
   .row{display:flex;gap:6px}.row>*{flex:1}
@@ -28,6 +28,10 @@
   #hud .on{color:var(--g)} #hud .off{color:#5c4d7a} #hud .warn{color:var(--gold)}
   #preview{position:fixed;right:12px;bottom:12px;width:320px;border-radius:10px;border:1px solid var(--line);background:#000}
   .help{font-size:11px;color:var(--dim);margin-top:10px}
+  button:disabled{opacity:.5;cursor:wait}
+  h2{margin:14px 0 2px;font:900 12px/1.2 system-ui;letter-spacing:.08em;color:var(--gold)}
+  #stagebox{border-top:1px solid var(--line);margin-top:12px}
+  #st-moves{flex-wrap:wrap}#st-moves button{flex:1 1 30%;padding:6px 4px;font-size:11px}
   video{display:none}
 </style>
 </head>
@@ -50,6 +54,27 @@
   <div class="row"><button id="blank" class="go">BLANK CARTOON (VRM)</button><button id="mannequin">JOINTED MANNEQUIN</button></div>
   <label for="vrm-file">or load a VRM character (.vrm)</label>
   <input id="vrm-file" type="file" accept=".vrm,.glb">
+  <button id="upload" class="go" hidden style="margin-top:6px">UPLOAD AS MY CHARACTER</button>
+  <div class="help" id="upload-help" hidden>Saves this .vrm to the store's private storage so the show stage and the dashboard can use it, and puts you in it. A big file takes a minute.</div>
+  <div id="stagebox" hidden>
+    <h2>SHOW STAGE</h2>
+    <div class="help" style="margin-top:0">Changes go to the show right away. The dashboard shows the same settings.</div>
+    <label class="check"><input id="st-on" type="checkbox"> Show the avatars</label>
+    <label class="check"><input id="st-tags" type="checkbox"> Name plates</label>
+    <label class="check"><input id="st-sfx" type="checkbox"> Select-screen sounds</label>
+    <label class="check"><input id="st-gestures" type="checkbox"> Gestures (hands up or thumbs up plays a move)</label>
+    <label for="st-layout">Layout</label>
+    <select id="st-layout"><option value="duo">Both, side by side</option><option value="solo-a">Host 1 only</option><option value="solo-b">Host 2 only</option></select>
+    <div class="row">
+      <div><label for="st-size">Size (%)</label><input id="st-size" type="number" min="40" max="200"></div>
+      <div><label for="st-lift">Raise / lower</label><input id="st-lift" type="number" min="-100" max="100"></div>
+      <div><label for="st-face">Turn in (°)</label><input id="st-face" type="number" min="0" max="70"></div>
+    </div>
+    <div class="row"><div><label id="st-host0" for="st-char0">Host 1 character</label><select id="st-char0"></select></div><div><label for="st-name0">Name plate</label><input id="st-name0" type="text" maxlength="16"></div></div>
+    <div class="row"><div><label id="st-host1" for="st-char1">Host 2 character</label><select id="st-char1"></select></div><div><label for="st-name1">Name plate</label><input id="st-name1" type="text" maxlength="16"></div></div>
+    <label>My moves on the show</label>
+    <div class="row" id="st-moves"></div>
+  </div>
   <div class="row">
     <div><label for="shot">Shot</label><select id="shot"><option value="waist">Waist up</option><option value="chest">Chest up</option><option value="full">Full body</option></select></div>
     <div><label for="bg">Background</label><select id="bg"><option value="dark">Dark</option><option value="green">Green screen</option><option value="transparent">Transparent</option></select></div>

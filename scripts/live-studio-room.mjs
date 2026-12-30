@@ -10,7 +10,7 @@ const openFrom = (items, i, dir) => { const n = items.length; for (let k = 1; k 
 import { weekKey, ensureWeek, addMana, addTap, adjustDungeon, bossOf, shedFor, crawlSetFor, showUnlocksCrossed, publicDungeon, WEAPONS, roomById, chestsOpened, chestsToOpen, tapMana, openChest, nextChestLoad, useChestLoad, isGiveawayChest, boxesToOpen, openBox, secretOf, secretToOpen, openVault, merchantPicks, FORKS, DIG_SPOTS, TRIVIA } from './live-studio-dungeon.mjs';
 import { chanceWordIn } from './live-studio-model.mjs';
 import { bossById } from './live-studio-bosses.mjs';
-import { AVATAR_DEFAULTS, AVATAR_MOVES, validateAvatar, selectOpen, selectMove, selectLock, selectLive, gestureMove, seatIndex, publicAvatar, cleanSeat, cleanHeld } from './avatar/avatar-room.mjs';
+import { AVATAR_DEFAULTS, AVATAR_MOVES, validateAvatar, selectOpen, selectMove, selectLock, selectLive, gestureMove, seatIndex, publicAvatar, cleanSeat, cleanHeld, addUpload, allCharacters } from './avatar/avatar-room.mjs';
 // 3D AVATARS (store, 2026-12-26: "Build 1 2 and 3"): each host's tracking page (a "seat") streams its motion here and
 // the room passes it on to the avatar stage in OBS -- motion only (about 2 KB a frame), never video. Seats and the stage
 // sign in with the AVATAR link, kept apart from the overlay link because a seat can move the avatars on the show.
@@ -81,7 +81,23 @@ export class ManaLiveStudio extends DurableObject {
   publicState(state = this.read()) {
     return { settings:state.settings, revision:state.revision, effect:state.effect, stats:this.publicStats(state), stage:state.stage, pics:state.pics || [], fisterFace:state.fisterFace || '', machine:this.pubMachine(state), flip:state.flip || null, avatar:this.pubAvatar(state), serverNow:Date.now() };
   }
-  pubAvatar(s) { return publicAvatar(s.avatar, selectLive(s.avatarSelect, Date.now()), s.avatarTokenHash && s.avatarTokenExpires > Date.now()); }
+  pubAvatar(s) { return publicAvatar(s.avatar, selectLive(s.avatarSelect, Date.now()), s.avatarTokenHash && s.avatarTokenExpires > Date.now(), s.avatarUploads); }
+  // Avatar Studio's own calls (uploading a .vrm, fetching one) carry the avatar link instead of a dashboard login.
+  async checkAvatarToken(token) {
+    if (typeof token !== 'string' || token.length !== 72) return false;
+    const s = this.read();
+    return !!s.avatarTokenHash && s.avatarTokenExpires > Date.now() && (await digestToken(token)) === s.avatarTokenHash;
+  }
+  hasAvatarUpload(id) { return (this.read().avatarUploads || []).some(c => c.id === id); }
+  // A host's uploaded .vrm (already in R2): it joins the character list and that host wears it.
+  addAvatarUpload({ id, name, seat }) {
+    const s = this.read(), now = Date.now();
+    const r = addUpload(s.avatarUploads, { id, name, seat }, s.avatar, now);
+    s.avatarUploads = r.uploads; s.avatar = r.avatar; this.write(s);
+    const avatar = this.pubAvatar(s);
+    this.broadcast({ type: 'avatar', avatar, serverNow: now });
+    return { avatar, dropped: r.dropped };
+  }
   // ── 3D avatars ──
   async rotateAvatarLink() {
     const token = crypto.randomUUID() + crypto.randomUUID(), s = this.read();
@@ -102,10 +118,11 @@ export class ManaLiveStudio extends DurableObject {
       this.broadcast({ type: 'avatar-move', slot, seat: s.avatar.seats[slot].seat, move, at: now, serverNow: now });
       return { move, slot };
     }
-    if (a === 'settings') s.avatar = validateAvatar(body.avatar, s.avatar);
-    else if (a === 'select-open') s.avatarSelect = selectOpen(s.avatar, now);
-    else if (a === 'select-move') s.avatarSelect = selectMove(s.avatarSelect, Number(body.player), Number(body.dir));
-    else if (a === 'select-lock') { const r = selectLock(s.avatarSelect, Number(body.player), s.avatar, now); s.avatarSelect = r.sel; s.avatar = r.avatar; }
+    const list = allCharacters(s.avatarUploads);
+    if (a === 'settings') s.avatar = validateAvatar(body.avatar, s.avatar, s.avatarUploads);
+    else if (a === 'select-open') s.avatarSelect = selectOpen(s.avatar, now, list);
+    else if (a === 'select-move') s.avatarSelect = selectMove(s.avatarSelect, Number(body.player), Number(body.dir), list);
+    else if (a === 'select-lock') { const r = selectLock(s.avatarSelect, Number(body.player), s.avatar, now, list); s.avatarSelect = r.sel; s.avatar = r.avatar; }
     else if (a === 'select-close') s.avatarSelect = null;
     else throw new Error('Avatar control not found');
     this.write(s);
@@ -130,6 +147,11 @@ export class ManaLiveStudio extends DurableObject {
       this.poseAt ||= {}; if (now - (this.poseAt[a.seat] || 0) < 28) return; this.poseAt[a.seat] = now;
       const out = JSON.stringify({ type: 'pose', seat: a.seat, d: m.d });
       for (const w of this.ctx.getWebSockets()) { const b = w.deserializeAttachment(); if (b?.authenticated && b.role === 'stage' && b.expires > now) try { w.send(out); } catch { w.close(1011, 'Reconnect'); } }
+      return;
+    }
+    // Avatar Studio's stage controls: the same settings, moves and select screen as the dashboard (not the links).
+    if (m?.type === 'control' && m.body && typeof m.body === 'object') {
+      try { this.avatarControl(m.body); } catch (e) { try { ws.send(JSON.stringify({ type: 'avatar-error', error: String(e?.message || e).slice(0, 160) })); } catch {} }
       return;
     }
     if (m?.type === 'gesture') {
