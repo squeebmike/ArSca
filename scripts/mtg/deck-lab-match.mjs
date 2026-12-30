@@ -2270,6 +2270,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return null;
  }
  function effects(text){
+  // Commander batch 21: planeswalker deck helpers -- "[You may s]earch your library and/or graveyard for a card named N, reveal it, and put it into your hand. If you search your library this way, shuffle."
+  {const nm=/^(?:[Yy]ou may s|[Ss])earch your library and\/or graveyard for a card named (.+?), reveal it, (?:and|then) put it into your hand\. If you search your library this way, shuffle\.$/.exec(text);
+   if(nm)return {target:null,effects:[{t:'namedLibOrGrave',name:nm[1]}]};}
   // Commander batch 20: "You may have CARDNAME deal N damage to target X[. If you do, CARDNAME assigns no combat damage this turn]."
   {const mh=/^[Yy]ou may have CARDNAME deal ([^.]+)\.(?: If you do, (?:CARDNAME assigns no combat damage this turn|prevent all combat damage CARDNAME would deal this turn)\.)?$/.exec(text);
    if(mh&&(mh[0].includes('If you do')||!effect(mh[0]))){const r=effects('CARDNAME deals '+mh[1]+'.');
@@ -8219,6 +8222,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     const r=effects(mm[1]);if(r&&!r.target){extra.mayhemEffects=r.effects;return false;}
    }
    if(mm=new RegExp('^Mayhem(?: '+COST+')?$').exec(l)){extra.mayhem=mm[1]??'';return false;}
+   // Commander batch 21: "When CARDNAME enters, if you cast it from your hand, X" (Furnace Dragon, Dread Cacodemon, Coal Stoker, Feasting Troll King).
+   if(mm=/^When CARDNAME enters(?: the battlefield)?, if you cast it from your hand, (.+)$/.exec(l)){
+    const r=effects(mm[1][0].toUpperCase()+mm[1].slice(1));if(r&&r.kind!=='manual'&&r.effects?.length){extra.handCastArrival={...r,text:l};return false;}
+   }
    if(mm=/^When CARDNAME enters(?: the battlefield)?, if it was cast from your graveyard, (.+)$/.exec(l)){
     const r=effects(mm[1].replace(/^attach it to /i,'Attach CARDNAME to '));if(r){extra.graveCastArrival={...r,text:l};return false;}
    }
@@ -19340,6 +19347,11 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='setSourceShield'){const c=s.players.flatMap(x=>x.field).find(f=>f.id===e.id)||s.stack.find(it=>it.card?.id===e.id)?.card;
     (s.players[p].sourceShields||=[]).push({id:e.id,turn:s.turn,by:source.name});log(s,source.name+': the next damage '+(c?.name||'that source')+' would deal to '+(p?who(s,p):'you')+' this turn is prevented.');continue;}
+   if(e.t==='namedLibOrGrave'){const x=s.players[p],nm=e.name.replace(/CARDNAME/g,source.name);
+    const li=x.library.findIndex(c=>c.name===nm||c.name.split(' // ')[0]===nm);
+    if(li>=0){const [c]=x.library.splice(li,1);x.hand.push(c);x.library=shuffled(x.library,()=>shuffleRandom(s));log(s,(p?who(s,p)+' reveals ':'You reveal ')+c.name+' from the library and put it into hand.');}
+    else{const g=x.graveyard.find(c=>c.name===nm||c.name.split(' // ')[0]===nm);if(g){x.hand.push(...removeFromGraveyard(s,x,[g]));log(s,(p?who(s,p)+' returns ':'You return ')+g.name+' from the graveyard to hand.');}}
+    continue;}
    if(e.t==='sacOrElse'){const sp=e.edict.spec,me=s.players[p],src=source;
     const has=me.field.filter(c=>(!sp.other||c.id!==src.id)&&matchesPermanent(s,c,sp)).length>=(e.edict.n||1);
     apply(s,p,source,[...(has?[e.edict]:e.else),...list.slice(i+1)],allTargets);return;}
@@ -22563,6 +22575,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   if(s.esperReturns?.includes(c.id)){s.esperReturns=s.esperReturns.filter(id=>id!==c.id);if(!s.esperReturns.length)delete s.esperReturns;esperReturn(s,c.owner??p,c);}// Esper Origins (2026-12-24)
   if(item.fromGrave&&prof.graveCastArrival&&s.players[p].field.includes(c))queueRulesTrigger(s,p,c,prof.graveCastArrival);
+  if(item.fromHand&&!item.copy&&prof.handCastArrival&&s.players[p].field.includes(c))queueRulesTrigger(s,p,c,prof.handCastArrival);
   check(s);if(s.endTurnPending){delete s.endTurnPending;s.phase='cleanup-priority';}s.priority=s.active;s.passes=0;
  }
  // COMBAT DAMAGE: a first-strike step when any creature in combat has first or double strike, then the regular step.

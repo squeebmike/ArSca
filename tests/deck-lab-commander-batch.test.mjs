@@ -318,3 +318,16 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   const shrike=card('Impaler Shrike','Creature — Bird','Flying\nWhenever Impaler Shrike deals combat damage to a player, you may sacrifice it. If you do, draw three cards.',{power:'3',toughness:'1'});auto(shrike);
   console.log('You may have it deal; sacrifice it');
 }
+// ── Batch 21: "if you cast it from your hand"; search library and/or graveyard for a named card ──
+{
+  const coal=card('Coal Stoker','Creature — Elemental','When Coal Stoker enters, if you cast it from your hand, add {R}{R}{R}.',{power:'3',toughness:'3',mana_cost:'{3}{R}',cmc:4});auto(coal);
+  const troll=card('Feasting Troll King','Creature — Troll Noble','Vigilance, trample\nWhen Feasting Troll King enters, if you cast it from your hand, create three Food tokens.',{power:'7',toughness:'6',mana_cost:'{2}{G}{G}{G}',cmc:5});auto(troll);
+  const {s,put,resolve}=table();for(let i=0;i<5;i++)put(0,card('Forest','Basic Land — Forest','({T}: Add {G}.)'));
+  const t=put(0,troll,'hand');E.cast(s,0,t.id);resolve();
+  assert.equal(s.players[0].field.filter(f=>/Food/.test(f.name)).length,3,'cast from hand: 3 Food');
+  const guide=card("Sorin's Guide",'Creature — Vampire','When Sorin\'s Guide enters, you may search your library and/or graveyard for a card named Sorin, Vampire Lord, reveal it, and put it into your hand. If you search your library this way, shuffle.',{power:'2',toughness:'2',mana_cost:'{1}',cmc:1});auto(guide);
+  const v=table();v.put(0,card('Swamp','Basic Land — Swamp','({T}: Add {B}.)'));v.put(0,card('Sorin, Vampire Lord','Legendary Planeswalker — Sorin',''),'graveyard');
+  const g=v.put(0,guide,'hand');E.cast(v.s,0,g.id);v.resolve();
+  assert(v.s.players[0].hand.some(c=>c.name==='Sorin, Vampire Lord'),'found in the graveyard');
+  console.log('Cast from hand; named card from library or graveyard');
+}
