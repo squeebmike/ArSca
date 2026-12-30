@@ -25,3 +25,16 @@ console.log('Live-route handlers: real art, policy summary, utility indexing and
  const html=artGalleryBody([],String,i=>'/item/'+i.id,[{id:'artist',name:'Artist cover',artFeatureKey:'black-caesar-2',price:0,quantity:0,artBook:{publisher:'Publisher',writer:'Writer',interior_artist:'Interior artist',description:'Exact issue synopsis',foc_date:'2027-01-11',on_sale_date:'2027-02-03',cover_image_url:'wrong-cover.jpg',customer_price_cents:999}}]);
  assert.match(html,/Exact issue synopsis/);assert.match(html,/2027-01-11/);assert.match(html,/Publisher FOC date/);assert.match(html,/Price TBD/);assert.match(html,/Cover coming soon/);assert.doesNotMatch(html,/wrong-cover.jpg|9.99/);
 }
+
+// Remarque requests (store, 2026-12-30: "request button for remarques"): only on covers that offer them.
+{
+ const {artGalleryBody}=await import('../scripts/storefront-help.mjs');
+ const html=artGalleryBody([],String,i=>'/item/'+i.id,[{id:'bv-item',name:'BV',artFeatureKey:'bv-valentine-special',price:0,quantity:0,image:'https://x/cover.jpg'},{id:'bc-item',name:'BC',artFeatureKey:'black-caesar-2',price:0,quantity:0}]);
+ assert.match(html,/data-remarque="bv-valentine-special"/,'the B&V card links to the request form');
+ assert.match(html,/<option value="remarque:bv-valentine-special" data-item="bv-item"/,'and the form offers it');
+ assert.doesNotMatch(html,/remarque:black-caesar-2|data-remarque="black-caesar-2"/,'not offered where the store did not turn it on');
+ assert.match(html,/'REMARQUE REQUEST · ':'COMMISSION REQUEST · '/);
+ assert.match(html,/https:\/\/x\/cover\.jpg/);
+ assert.match(artGalleryBody([],String,i=>'',[]),/Request a commission or remarque/,'the form still shows with no covers set up');
+}
+console.log('Art page remarque requests passed');
