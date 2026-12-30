@@ -12,7 +12,7 @@ import { createTracker, createObjectDetector } from './tracker.mjs';
 import { encodeFrame, decodeFrame } from './wire.mjs';
 import { GestureWatcher, gestureIn } from './gestures.mjs';
 import { idlePose, evalMove, applyMove } from './moves.mjs';
-import { characterById } from './characters.mjs';
+import { pickCharacter, uploadedVrmUrl, uploadVrm } from './uploads.mjs';
 import { prepareFrame, measureArms } from './mirror-depth.mjs';
 import { pickHeld, handsBox, HeldTracker, holdGeometry, cropToJpeg, cleanHeld, sidesCode, HeldItem, HELD_TIMING } from './held.mjs';
 
@@ -201,17 +201,73 @@ function linkConnect() {
   ws.onmessage = ev => {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
     if (m.type === 'avatar') { link.on = true; link.retry = 0; follow(m.avatar); }
+    if (m.type === 'avatar-error') status(m.error, true);
     if (m.type === 'avatar-move' && m.seat === seat) move = { name: m.move, start: performance.now() };
   };
   ws.onclose = ev => { link.on = false; if (ev.code === 1008) { status('Avatar link expired or revoked -- make a new one in the dashboard (AVATARS).', true); return; } setTimeout(linkConnect, Math.min(30000, 1000 * 2 ** Math.min(link.retry++, 5))); };
 }
-// Wear the character the dashboard picked for this seat (unless one was loaded here by hand).
+// Wear the character picked for this seat (here or in the dashboard), unless one was loaded here by hand.
+let lastAv = null;
 function follow(av) {
-  const mine = av?.seats?.find(x => x.seat === seat), c = mine && characterById(mine.character);
+  lastAv = av; paintStage();
+  const mine = av?.seats?.find(x => x.seat === seat), c = mine && pickCharacter(mine.character, av.characters);
   if (!c || manual || wearing === c.id) return;
   wearing = c.id;
-  const p = c.kind === 'mannequin' ? Promise.resolve(createMannequin({ suit: parseInt(c.color.slice(1), 16) })) : loadVrm(new URL('../../' + c.file, import.meta.url).href);
-  p.then(a => { if (wearing === c.id && !manual) { setAvatar(a); status('Avatar: ' + c.name + ' (picked in the dashboard)'); } }).catch(e => status('Could not load ' + c.name + ': ' + e.message, true));
+  const p = c.kind === 'mannequin' ? Promise.resolve(createMannequin({ suit: parseInt(c.color.slice(1), 16) }))
+    : c.kind === 'upload' ? uploadedVrmUrl(link, c.id).then(u => loadVrm(u))
+    : loadVrm(new URL('../../' + c.file, import.meta.url).href);
+  p.then(a => { if (wearing === c.id && !manual) { setAvatar(a); status('Avatar: ' + c.name + ' (your character on the show)'); } }).catch(e => { if (wearing === c.id) wearing = ''; status('Could not load ' + c.name + ': ' + e.message, true); });
+}
+
+// ── the show stage's settings, right here (the same ones as the dashboard's 3D AVATARS panel) ──
+const STAGE_MOVES = [['wave', 'WAVE'], ['celebrate', 'CELEBRATE'], ['point', 'POINT'], ['bow', 'BOW'], ['slam', 'SLAM'], ['shrug', 'SHRUG'], ['thumbsUp', '👍']];
+function control(body) {
+  if (!link.on) { status('Not connected to the show yet -- open this page from your avatar link.', true); return false; }
+  try { link.ws.send(JSON.stringify({ type: 'control', body })); return true; } catch { status('Lost the show connection -- reconnecting.', true); return false; }
+}
+function paintStage() {
+  const box = $('stagebox'); if (!box || !lastAv) return;
+  box.hidden = false;
+  const busy = document.activeElement;
+  const put = (id, fn) => { const el = $(id); if (el && el !== busy) fn(el); };
+  for (const k of ['on', 'tags', 'sfx', 'gestures']) put('st-' + k, el => { el.checked = !!lastAv[k]; });
+  put('st-layout', el => { el.value = lastAv.layout; });
+  for (const k of ['size', 'lift', 'face']) put('st-' + k, el => { el.value = lastAv[k]; });
+  const opts = (lastAv.characters || []).map(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name + ' · ' + (c.tag || ''); return o; });
+  for (const i of [0, 1]) {
+    const s = lastAv.seats[i];
+    $('st-host' + i).textContent = 'Host ' + (i + 1) + (s.seat === seat ? ' (you)' : ' (' + s.seat + ')') + ' character';
+    put('st-char' + i, el => { el.replaceChildren(...opts.map(o => o.cloneNode(true))); el.value = s.character; });
+    put('st-name' + i, el => { el.value = s.name; });
+  }
+}
+function saveStage() {
+  if (!lastAv) return;
+  const n = id => Number($(id).value);
+  const next = { on: $('st-on').checked, tags: $('st-tags').checked, sfx: $('st-sfx').checked, gestures: $('st-gestures').checked, layout: $('st-layout').value, size: n('st-size'), lift: n('st-lift'), face: n('st-face'),
+    seats: lastAv.seats.map((s, i) => ({ seat: s.seat, name: $('st-name' + i).value, character: $('st-char' + i).value })) };
+  if (control({ action: 'settings', avatar: next })) status('Saved to the show.');
+}
+function bindStage() {
+  const box = $('stagebox'); if (!box) return;
+  for (const id of ['st-on', 'st-tags', 'st-sfx', 'st-gestures', 'st-layout', 'st-size', 'st-lift', 'st-face', 'st-name0', 'st-name1']) $(id).addEventListener('change', saveStage);
+  // Picking my own character here means I want to wear it, not whatever file I loaded by hand.
+  for (const i of [0, 1]) $('st-char' + i).addEventListener('change', () => { if (lastAv?.seats[i]?.seat === seat) { manual = false; wearing = ''; } saveStage(); });
+  $('st-moves').replaceChildren(...STAGE_MOVES.map(([m, label]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = () => { move = { name: m, start: performance.now() }; control({ action: 'move', seat, move: m }); }; return b; }));
+  let picked = null;
+  $('vrm-file').addEventListener('change', e => { picked = e.target.files?.[0] || null; const show = !!(picked && link.token); $('upload').hidden = !show; $('upload-help').hidden = !show; });
+  $('upload').onclick = async () => {
+    if (!picked) return;
+    if (picked.size > 60 * 1024 * 1024) { status('That file is over 60 MB -- too big to upload.', true); return; }
+    const b = $('upload'), name = picked.name.replace(/\.[^.]+$/, '');
+    b.disabled = true; status('Uploading ' + picked.name + ' (' + (picked.size / 1048576).toFixed(1) + ' MB)…');
+    try {
+      const d = await uploadVrm(link, seat, picked, name);
+      manual = false; wearing = d.id; follow(d.avatar);
+      status('Uploaded. ' + name + ' is your character on the show now, and it is in the character list.');
+      b.hidden = true; $('upload-help').hidden = true;
+    } catch (e) { status('Upload failed: ' + e.message, true); } finally { b.disabled = false; }
+  };
 }
 
 // ── what I'm holding: find it, cut it out, send it with where it sits in my hands ──
@@ -338,7 +394,7 @@ function bind() {
   $('blank').onclick = () => { manual = true; loadBlank(); };
 }
 
-resize(); background(); bind();
+resize(); background(); bind(); bindStage();
 // The blank cartoon test avatar (assets/avatars/mana-blank.vrm, built by scripts/avatar/build-test-avatar.mjs) is the
 // default; the jointed mannequin shows until it loads, and stays if it cannot.
 const BLANK = new URL('../../assets/avatars/mana-blank.vrm', import.meta.url).href;
