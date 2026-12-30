@@ -2306,6 +2306,11 @@ export function createDeckLabServerEngine(){
    if(ep&&!/\byou\b|\byour\b/.test(ep[1])){let own=null,r=null;effects.noEachPlayer=true;try{own=effects(text);if(!own||own.kind==='manual')r=effects('Target player '+ep[1]+'.');}finally{effects.noEachPlayer=false;}
     if(own&&own.kind!=='manual')return own;
     if(r&&r.kind!=='manual'&&r.target==='player'&&r.effects?.length&&!/"slot"|"groupSlots"/.test(JSON.stringify(r.effects)))return {target:null,effects:[{t:'eachPlayerAim',effects:r.effects}]};}}
+  // Commander batch 32: "Target opponent X" -- the "Target player X" reading, limited to opponents.
+  {const to=!effects.noTargetOpp&&/^[Tt]arget opponent (.+)$/.exec(text);
+   if(to){let own=null,r=null;effects.noTargetOpp=true;try{own=effects(text);if(!own||own.kind==='manual')r=effects('Target player '+to[1]);}finally{effects.noTargetOpp=false;}
+    if(own&&own.kind!=='manual')return own;
+    if(r&&r.kind!=='manual'&&r.target==='player')return {...r,target:'opponent'};}}
   // Commander batch 21: planeswalker deck helpers -- "[You may s]earch your library and/or graveyard for a card named N, reveal it, and put it into your hand. If you search your library this way, shuffle."
   {const nm=/^(?:[Yy]ou may s|[Ss])earch your library and\/or graveyard for a card named (.+?), reveal it, (?:and|then) put it into your hand\. If you search your library this way, shuffle\.$/.exec(text);
    if(nm)return {target:null,effects:[{t:'namedLibOrGrave',name:nm[1]}]};}

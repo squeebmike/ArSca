@@ -438,3 +438,11 @@ console.log('Reveal a Dragon = behold');
   assert(!s.players[1].field.includes(bear),'destroyed');assert.equal(s.players[1].hand.length,0,'its controller discarded');
   console.log("Its controller: you-reading done by that controller");
 }
+// ── Batch 32: "target opponent X" uses the "target player X" reading (Soldevi Steam Beast) ──
+{
+  const sb=card('Soldevi Steam Beast','Artifact Creature — Beast','When Soldevi Steam Beast enters, target opponent gains 2 life.',{power:'4',toughness:'4',mana_cost:'{5}',cmc:5});auto(sb);
+  const {s,put,resolve}=table();for(let i=0;i<5;i++)put(0,card('Wastes','Basic Land','({T}: Add {C}.)'));
+  const h=put(0,sb,'hand');E.cast(s,0,h.id);resolve();for(let k=0;k<5&&s.pending;k++){const pd=s.pending;if(pd.kind==='target'||pd.targets)E.targetDone?.(s,pd.controller,'player1');else break;}
+  resolve();assert.equal(s.players[1].life,22,'opponent gained 2');assert.equal(s.players[0].life,20);
+  console.log('Target opponent: target player reading');
+}
