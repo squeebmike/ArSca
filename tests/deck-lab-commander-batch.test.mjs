@@ -116,3 +116,20 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   const looter=card('Cephalid Looter','Creature — Cephalid Rogue','{T}: Target player draws a card, then discards a card.',{power:'2',toughness:'1'});auto(looter);
   console.log('Carnophage: pay 1 life or tap; Cephalid Looter reads');
 }
+// ── Batch 5: Arc Lightning -- 3 damage divided among one, two, or three targets, split chosen as it is cast ──
+{
+  const arc=card('Arc Lightning','Sorcery','Arc Lightning deals 3 damage divided as you choose among one, two, or three targets.');auto(arc);
+  const {s,put,resolve}=table();const a=put(1,card('Elf','Creature — Elf','',{power:'1',toughness:'1'}));const b=put(1,card('Bear','Creature — Bear','',{power:'2',toughness:'2'}));
+  const sp=put(0,arc,'hand');E.cast(s,0,sp.id,[a.id,b.id,null]);
+  assert.equal(s.pending?.mode,'effectChoice','asks how to divide');
+  const pick=s.pending.choices.find(c=>c.label==='1 to Elf, 2 to Bear');assert(pick,s.pending.choices.map(c=>c.label).join(' | '));
+  E.lookDone(s,0,[pick.id]);resolve();
+  assert(!s.players[1].field.includes(a)&&!s.players[1].field.includes(b),'both die');
+  const t=table();const life=t.s.players[1].life;const c2=t.put(0,arc,'hand');E.cast(t.s,0,c2.id,['player1',null,null]);t.resolve();
+  assert.equal(t.s.players[1].life,life-3,'one target takes all 3');
+  // Bot: lethal to each creature first.
+  const u=table();const e2=u.put(0,card('Elf','Creature — Elf','',{power:'1',toughness:'1'}));const b2=u.put(0,card('Bear','Creature — Bear','',{power:'2',toughness:'2'}));
+  const bc=u.put(1,arc,'hand');u.s.active=u.s.priority=1;E.cast(u.s,1,bc.id,[b2.id,e2.id,null]);u.resolve();
+  assert(!u.s.players[0].field.includes(e2)&&!u.s.players[0].field.includes(b2),'bot split kills both');
+  console.log('Arc Lightning: divide damage on cast (player picks, bot kills first)');
+}

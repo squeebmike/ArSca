@@ -7139,7 +7139,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     p.tiered&&(k==='Tiered'||p.modes.some(m=>m.label===k))||
     /^[A-Za-z' ]+$/.test(k)&&String(c.oracle_text||'').split('\n').some(l=>l.startsWith('• '+k+' — '))));// a mode's name (Puff Piece, Repair; 2026-12-24)
   const spellEffects=[...(p.effects||[]),...(p.kicked||[]),...(p.modes||[]).flatMap(m=>m.effects||[])];
-  if(p.kind==='spell'&&spellEffects.some(e=>e.t==='spreadDamage'&&(e.n>2||e.divisionCount)))
+  if(p.kind==='spell'&&spellEffects.some(e=>e.t==='spreadDamage'&&e.divisionCount))
    p={...p,kind:'manual',reason:'Dividing this spell damage is not automated yet'};
   if(unknownKw&&p.kind!=='manual')p={...p,kind:'manual',reason:'Keyword not automated yet: '+unknownKw,etb:[],landfall:null};
   if(p.kind!=='manual'&&(/\{X\}/.test(costOf(c))||p.multikicker))p={...p,x:true};
@@ -13743,7 +13743,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(bonus&&(bonus.origin==='graveyard'?item.fromGrave:!item.fromHand&&(bonus.origin==='not-hand'||!item.spellCopy)))
     selected=bonus.replace?bonus.effects:[...selected,...bonus.effects];
    if(item.adamant&&prof.adamantEffects)return prof.adamantEffects;
-   const counted=selected.filter(e=>!e.requiresGraveCast||item.fromGrave).map(e=>e.converge?xify([e],item.colorsSpent||0)[0]:e.spentX?xify([{...e,spentX:false}],item.manaSpent||0)[0]:e.t==='spreadCounters'&&item.counterAmounts?{...e,amounts:item.counterAmounts}:e);
+   const counted=selected.filter(e=>!e.requiresGraveCast||item.fromGrave).map(e=>e.converge?xify([e],item.colorsSpent||0)[0]:e.spentX?xify([{...e,spentX:false}],item.manaSpent||0)[0]:e.t==='spreadCounters'&&item.counterAmounts?{...e,amounts:item.counterAmounts}:e.t==='spreadDamage'&&item.damageAmounts?{...e,amounts:item.damageAmounts}:e);
    const base=item.fromGrave?counted.map(e=>e.twiceFromGrave?{...e,count:2}:e.toIfFromGrave?{...e,to:e.toIfFromGrave}:e):counted;
    if(item.sneakCombat&&prof.sneakEffects)return prof.sneakEffects;
    const extra=item.alt==='prowl'?prof.prowlEffects:item.alt==='surge'?prof.surgeEffects:item.castSubtypePaid&&!item.spellCopy&&prof.castSubtype?[prof.castSubtype.effect]:null;
@@ -15075,7 +15075,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   s.pending=null;
   try{castInner(s,p,id,target,selected,{...opts,x:0},L);}
   catch(e){c.face=oldFace;c.abilityProfile=oldProfile;resetPrototype(c);s.pending=L;throw e;}
-  if(s.pending?.choice?.t==='castCounterDistribution'){c.face=oldFace;c.abilityProfile=oldProfile;resetPrototype(c);return;}
+  if(['castCounterDistribution','castDamageDistribution'].includes(s.pending?.choice?.t)){c.face=oldFace;c.abilityProfile=oldProfile;resetPrototype(c);return;}
   finishCastOffer(s,p,L,true);
  }
  const B37_PERM_TYPES=['Artifact','Battle','Creature','Enchantment','Land','Planeswalker'];
@@ -15338,6 +15338,30 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    counterAmounts=distributionByTarget(target,requested||partitions[0]);
   }
+  // Commander batch 5 (2026-12-30): a spell that divides 3+ damage (Arc Lightning, Forked Lightning, Boulderfall) asks for
+  // the split as it is cast (rule 601.2d); the bot gives each creature lethal damage first.
+  const damageSpread=prof.effects?.find(e=>e.t==='spreadDamage'&&e.n>2&&!e.divisionCount);
+  let damageAmounts;
+  if(damageSpread&&Array.isArray(target)){
+   const ids=target.filter(Boolean),partitions=ids.length?counterPartitions(damageSpread.n,ids.length):[];
+   const requested=opts.damageAllocation;
+   if(requested!==undefined&&(!Array.isArray(requested)||requested.length!==ids.length||!partitions.some(part=>part.every((n,i)=>n===requested[i]))))
+    throw Error('Choose a legal division of damage.');
+   if(requested===undefined&&partitions.length>1&&!botSeat(s,p)){
+    const nameOf=id=>onField(s,id)?.name||who(s,seatOfTarget(id));
+    const choices=partitions.map((counts,i)=>({id:String(i),label:counts.map((n,j)=>n+' to '+nameOf(ids[j])).join(', ')}));
+    s.pending={kind:'look',mode:'effectChoice',controller:p,ids:choices.map(c=>c.id),choices,
+     name:c.name+' · Divide '+damageSpread.n+' damage',choice:{t:'castDamageDistribution',card:id,target,selected,opts,offer,partitions}};
+    return;
+   }
+   let pick=requested;
+   if(!pick&&partitions.length){
+    const need=ids.map(t=>{const v=onField(s,t);return v&&isCreature(v)?Math.max(1,tg(v)-(v.damage||0)):0;});
+    const score=part=>part.reduce((n,a,i)=>n+(need[i]&&a>=need[i]?100-a+need[i]:0)+(!need[i]?a:0),0);
+    pick=partitions.slice().sort((a,b)=>score(b)-score(a))[0];
+   }
+   if(pick)damageAmounts=distributionByTarget(target,pick);
+  }
   b37WardCheck(s,p,x,tk?[...new Set([].concat(target))]:[],c);// (bot 37) Ward—Sacrifice / Discard
   // (bot 37) The Infamous Cruelclaw: discard a card (the least valuable one) rather than paying the mana cost.
   if(c.exilePermission?.b37QHand&&x.exile.some(k=>k.id===c.id)){const pick=[...x.hand].sort((a,b)=>(isLand(b)?1:0)-(isLand(a)?1:0)||(a.cmc||0)-(b.cmc||0))[0];// (bot 37) Q
@@ -15470,7 +15494,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/\b(?:Instant|Sorcery)\b/.test(c.type_line||'')){const sk=s.players[p].field.flatMap(f=>(support(f).lords||[]).filter(L=>L.type==='Spell'&&(!L.spellType||subtype(c,L.spellType))).flatMap(L=>L.kw||[]));
    if(sk.length)c.grantedKw=[...new Set([...(c.grantedKw||[]),...sk])];}
   c.b37LastCtl=p;// (bot 37) Valgavoth: who controlled the spell
-  s.stack.push({card:c,controller:p,...(spliced.length?{spliced}:{}),...(graveEntryCounters?{graveEntryCounters}:{}),...(protectedSpell?{protectedSpell:true}:{}),...(pay.adamant?{adamant:true}:{}),...(squad?{squad}:{}),target:tk?target:null,...(fromHand?{fromHand:true}:{}),manaSpent:pay.manaSpent||0,...(fromGrave?{fromGrave:true}:{}),...(offer?.exileInstead?{graveyardExile:true}:{}),...(pay.lifePaid?{phyrexianPaid:pay.lifePaid}:{}),...(pay.colorsSpent?{colorsSpent:pay.colorsSpent}:{}),...((prof.paidManaArrival||prof.unpaidEntryCounters)?{manaPaid:pay.manaPaid}:{}),...(['mayhem','granted-mayhem'].includes(grave)?{viaMayhem:true}:{}),...(c.isPrepCopy||c.isParadigmCopy||c.isCipherCopy?{copy:true}:{}),...(fb||['flashback','granted-flashback','jumpstart','aftermath','harmonize','beam'].includes(grave)?{flashback:true}:{}),...(grave==='escape'?{escaped:true}:{}),...(prof.modes?{mode}:{}),...(kicked?{kicked:true}:{}),...(beheld?{beheld:true}:{}),...(castSubtypePaid?{castSubtypePaid:true}:{}),...(counterAmounts?{counterAmounts}:{}),...(giftTo!==null?{giftTo}:{}),...(warp?{warp:true}:{}),...(alt?{alt}:{}),...(webMV!=null?{webMV}:{}),...(offer?.kindName==='suspend'?{suspendedCast:true}:{}),...((prof.rebound||/\bInstant\b/.test(spellTypes(c))&&x.field.some(f=>support(f).instantRebound))&&fromHand?{rebound:true}:{}),...(sneakCombat?{sneakCombat}:{}),...(opts?.buyback&&prof.buyback&&!fb&&!['flashback','granted-flashback'].includes(grave)?{buyback:true}:{}),...(prof.x?{x:X}:{})});if(prof.x)c.xPaid=X;s.passes=0;{for(const id of tk?new Set([].concat(target)):[]){const ht=x.field.find(f=>f.id===id),hr=ht&&support(ht).heroic;if(hr){log(s,ht.name+' heroic triggers.');apply(s,p,ht,hr,null);}}}log(s,(p?who(s,p)+' casts ':'You cast ')+c.name+(fromTop?' from the top of the library':'')+(grave?grave==='native'?' from the graveyard':' ('+(grave==='jumpstart'?'jump-start':grave)+')':'')+(fb?(c.disturbCost?' with disturb ('+c.card_faces[1].name+')':' with flashback'):'')+(opts?.adventure?' (Adventure: '+support(c).advName+')':'')+(c.face&&c.layout==='modal_dfc'?' ('+c.card_faces[1].name+')':'')+(warp?' (warp)':'')+(alt?' ('+alt+')':'')+(sneak?' (sneak)':'')+(kicked?' (kicked)':'')+(prof.x?' with X = '+X:'')+(prof.modes?': '+modeList(mode).map(i=>prof.modes[i].text).join(' + '):'.'));
+  s.stack.push({card:c,controller:p,...(spliced.length?{spliced}:{}),...(graveEntryCounters?{graveEntryCounters}:{}),...(protectedSpell?{protectedSpell:true}:{}),...(pay.adamant?{adamant:true}:{}),...(squad?{squad}:{}),target:tk?target:null,...(fromHand?{fromHand:true}:{}),manaSpent:pay.manaSpent||0,...(fromGrave?{fromGrave:true}:{}),...(offer?.exileInstead?{graveyardExile:true}:{}),...(pay.lifePaid?{phyrexianPaid:pay.lifePaid}:{}),...(pay.colorsSpent?{colorsSpent:pay.colorsSpent}:{}),...((prof.paidManaArrival||prof.unpaidEntryCounters)?{manaPaid:pay.manaPaid}:{}),...(['mayhem','granted-mayhem'].includes(grave)?{viaMayhem:true}:{}),...(c.isPrepCopy||c.isParadigmCopy||c.isCipherCopy?{copy:true}:{}),...(fb||['flashback','granted-flashback','jumpstart','aftermath','harmonize','beam'].includes(grave)?{flashback:true}:{}),...(grave==='escape'?{escaped:true}:{}),...(prof.modes?{mode}:{}),...(kicked?{kicked:true}:{}),...(beheld?{beheld:true}:{}),...(castSubtypePaid?{castSubtypePaid:true}:{}),...(counterAmounts?{counterAmounts}:{}),...(damageAmounts?{damageAmounts}:{}),...(giftTo!==null?{giftTo}:{}),...(warp?{warp:true}:{}),...(alt?{alt}:{}),...(webMV!=null?{webMV}:{}),...(offer?.kindName==='suspend'?{suspendedCast:true}:{}),...((prof.rebound||/\bInstant\b/.test(spellTypes(c))&&x.field.some(f=>support(f).instantRebound))&&fromHand?{rebound:true}:{}),...(sneakCombat?{sneakCombat}:{}),...(opts?.buyback&&prof.buyback&&!fb&&!['flashback','granted-flashback'].includes(grave)?{buyback:true}:{}),...(prof.x?{x:X}:{})});if(prof.x)c.xPaid=X;s.passes=0;{for(const id of tk?new Set([].concat(target)):[]){const ht=x.field.find(f=>f.id===id),hr=ht&&support(ht).heroic;if(hr){log(s,ht.name+' heroic triggers.');apply(s,p,ht,hr,null);}}}log(s,(p?who(s,p)+' casts ':'You cast ')+c.name+(fromTop?' from the top of the library':'')+(grave?grave==='native'?' from the graveyard':' ('+(grave==='jumpstart'?'jump-start':grave)+')':'')+(fb?(c.disturbCost?' with disturb ('+c.card_faces[1].name+')':' with flashback'):'')+(opts?.adventure?' (Adventure: '+support(c).advName+')':'')+(c.face&&c.layout==='modal_dfc'?' ('+c.card_faces[1].name+')':'')+(warp?' (warp)':'')+(alt?' ('+alt+')':'')+(sneak?' (sneak)':'')+(kicked?' (kicked)':'')+(prof.x?' with X = '+X:'')+(prof.modes?': '+modeList(mode).map(i=>prof.modes[i].text).join(' + '):'.'));
   kaiWinnTax(s,p,c);
   if(c.counters?.dream)delete c.counters.dream;
   if(c.castLifeLoss){loseLife(s,x,c.castLifeLoss);log(s,(p?who(s,p)+' loses ':'You lose ')+c.castLifeLoss+' life.');delete c.castLifeLoss;}// Kaervek (2026-12-25)
@@ -16891,6 +16915,12 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(L.choice.t==='damageDistribution'){
    const {card,target,activated,n,counts}=L.choice;
    chooseDamageDistribution(s,p,card,target,activated,n,[...counts,Number(id)]);
+   return;
+  }
+  if(L.choice.t==='castDamageDistribution'){
+   const {card,target,selected,opts,offer,partitions}=L.choice;
+   if(offer)s.pending=offer;
+   cast(s,p,card,target,selected,{...opts,damageAllocation:partitions[Number(id)]});
    return;
   }
   if(L.choice.t==='castCounterDistribution'){
