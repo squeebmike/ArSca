@@ -1849,6 +1849,9 @@ export function createDeckLabServerEngine(){
    const target=m[2]&&permanentTarget(m[2]),kw=m[3].toLowerCase().split(' or ').map(k=>'cant-'+k);
    if(!m[2]||target)return {target,optional:!!m[1],e:{t:'pump',p:0,q:0,kw,self:!m[2],duration:m[4].startsWith('until')?'nextTurn':null}};
   }
+  // Commander batch 18: "[you ]sacrifice another creature" / "sacrifice a creature other than CARDNAME" (Demonic Taskmaster, Morkrut Necropod, Disciple of Bolas-less).
+  if(m=/^(?:you )?sacrifice (?:another (.+)|an? (.+?) other than CARDNAME)$/i.exec(t)){const target=permanentTarget((m[1]||m[2]).replace(/\b(creatures|lands|artifacts|enchantments|permanents)\b/gi,w=>w.slice(0,-1)));
+   if(target){const spec=JSON.parse(target.slice(12));return {e:{t:'edict',ts:['permanent'],spec:{...spec,other:true},n:1,who:'self'}};}}
   if(m=/^(each opponent|each player|target opponent|target player|that player|you) sacrifices? (an?|one|two|three|four|five|\d+) (.+?)(?: of their choice)?$/i.exec(t)){
    const who=m[1].toLowerCase(),noun=m[3].replace(/\b(creatures|lands|artifacts|enchantments|permanents|planeswalkers|tokens)\b/gi,w=>w.slice(0,-1));
    const target=permanentTarget(noun),n=num(m[2]);
@@ -2265,6 +2268,10 @@ export function createDeckLabServerEngine(){
   return null;
  }
  function effects(text){
+  // Commander batch 18: "Sacrifice X. If you can't, Y." (Lord of the Pit, Eldrazi Monument, Ravenous Demon, Infernal Denizen-less)
+  {const sc=/^[Ss]acrifice ([^.]+)\. If you can['’]t, ([^.]+\.)$/.exec(text);
+   if(sc){const a0=effects('Sacrifice '+sc[1]+'.'),a=a0&&!a0.target&&a0.effects?.length===1?{e:a0.effects[0]}:effect('sacrifice '+sc[1]),b=effects((sc[2][0].toUpperCase()+sc[2].slice(1)).replace(/^Tap CARDNAME and it deals /,'Tap CARDNAME. CARDNAME deals '));
+    if(a&&a.e?.t==='edict'&&a.e.who==='self'&&a.e.spec&&!a.target&&b&&b.kind!=='manual'&&!b.target&&b.effects?.length)return {target:null,effects:[{t:'sacOrElse',edict:a.e,else:b.effects}]};}}
   if(/^You may reveal exactly two cards you own with different names from outside the game\. An opponent chooses one of them\. You put that card into your hand\.$/.test(text))return {target:null,effects:[{t:'outsidePair'}]};
   {const ajani=/^Look at the top X cards of your library, where X is your life total\. You may put any number of nonland permanent cards with mana value (\d+) or less from among them onto the battlefield\. Then shuffle\.$/.exec(text);if(ajani)return {target:null,effects:[{t:'topSelection',n:0,lifeTotal:true,optional:true,to:'field',bottom:'shuffle',max:null,all:false,types:['nonland permanent'],stat:{field:'mana value',n:Number(ajani[1])}}]};}
   {const kingpin=/^you may pay (\d+) life\. If you do, until end of turn, creatures you control with toughness greater than their power assign combat damage equal to their toughness rather than their power\.$/i.exec(text);if(kingpin)return {target:null,effects:[{t:'payOffer',cost:'',life:Number(kingpin[1]),label:'Pay '+kingpin[1]+' life for toughness combat damage',reward:{effects:[{t:'kingpinCombat'}]}}]};}
@@ -19318,6 +19325,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='setSourceShield'){const c=s.players.flatMap(x=>x.field).find(f=>f.id===e.id)||s.stack.find(it=>it.card?.id===e.id)?.card;
     (s.players[p].sourceShields||=[]).push({id:e.id,turn:s.turn,by:source.name});log(s,source.name+': the next damage '+(c?.name||'that source')+' would deal to '+(p?who(s,p):'you')+' this turn is prevented.');continue;}
+   if(e.t==='sacOrElse'){const sp=e.edict.spec,me=s.players[p],src=source;
+    const has=me.field.filter(c=>(!sp.other||c.id!==src.id)&&matchesPermanent(s,c,sp)).length>=(e.edict.n||1);
+    apply(s,p,source,[...(has?[e.edict]:e.else),...list.slice(i+1)],allTargets);return;}
    if(e.t==='sacUnlessCost'){// Commander batch 17
     const x=s.players[p],me=onField(s,source.id),rest=list.slice(i+1),chosen=e.chosen||[];if(!me&&!chosen.length)continue;
     const pool=e.kind==='discard'?x.hand:e.any?s.players.flatMap(y=>y.field):x.field;

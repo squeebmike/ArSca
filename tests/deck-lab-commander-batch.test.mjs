@@ -281,3 +281,14 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   assert(u.s.players[0].hand.some(c=>c.name==='Bauble'),'artifact back in hand');assert(u.s.players[0].field.some(f=>f.name==='Glint Hawk'));
   console.log('Sacrifice unless you sacrifice/return');
 }
+// ── Batch 18: "sacrifice another creature"; "Sacrifice X. If you can't, Y." ──
+{
+  const lord=card('Lord of the Pit','Creature — Demon','Flying, trample\nAt the beginning of your upkeep, sacrifice a creature other than Lord of the Pit. If you can\'t, Lord of the Pit deals 7 damage to you.',{power:'7',toughness:'7'});auto(lord);
+  const run=withFodder=>{const {s,put}=table();put(0,lord);if(withFodder)put(0,card('Grizzly Bears','Creature — Bear','',{power:'2',toughness:'2'}));
+   s.active=s.priority=1;s.phase='end';s.passes=0;
+   for(let k=0;k<60&&!(s.active===0&&s.phase==='main1');k++){if(s.pending)E.lookDone(s,s.pending.controller,[s.pending.ids?.[0]]);else E.pass(s,s.priority);}
+   return s;};
+  const a=run(true);assert(!a.players[0].field.some(f=>f.name==='Grizzly Bears'),'bear sacrificed');assert(a.players[0].field.some(f=>f.name==='Lord of the Pit'),'not itself');assert.equal(a.players[0].life,20);
+  const b=run(false);assert.equal(b.players[0].life,13,'7 damage when nothing to sacrifice');
+  console.log('Sacrifice another; if you can\'t');
+}
