@@ -64,4 +64,25 @@ assert.match(worker, /morning-health-sent:\$\{storeId\}:\$\{pacificToday\(new Da
 assert.match(worker, /finally \{ await noteJobHealth\(env, 'ebay:' \+ storeId, problem\); \}/);
 assert.match(worker, /noteJobHealth\(env, 'pokemon:' \+ storeId/);
 assert.match(fs.readFileSync('.github/workflows/deploy-worker.yml', 'utf8'), /scripts\/morning-health\.mjs/);
+// Item lists (store, 2026-12-30: "give me more fucking info ... We have it all"): names, not only counts.
+{
+  const now = Date.parse('2026-12-30T15:20:00Z');
+  const m = buildMorningHealth({ now, storeName: 'The Mana Pocket', whatnotConnected: true, whatnotLast: { at: new Date(now - 60000).toISOString() },
+    priceRuns: [{ started_at: '2026-12-30T10:00:00Z', result: { checked: 40, applied: 2, review: 1, left: 3, appliedItems: [{ name: 'Absolute Batman #14', from: 4.99, to: 6.5 }, { name: '2024 Topps Chrome Wemby', from: 12, to: 9.75 }], needsPrice: 1, needsPriceItems: ['Mystery Comic #1'] } }],
+    review: [{ name: 'Spawn #1', oldPrice: 20, newPrice: 35, source: 'PriceCharting' }, { name: 'X-Men #1', oldPrice: 5, newPrice: 6 }],
+    whatnotRuns: [{ result: { fromWhatnot: { prices: 1, counts: 1, edits: [{ name: 'Ultimate Spider-Man #12', price: [5, 4], qty: [2, 1] }] },
+      orders: [{ recorded: [{ title: '1$ Start Comic on Screen #12', salePrice: 1, unlinked: true }, { title: '1$ Start Comic on Screen #13', salePrice: 2.5, unlinked: true }, { title: 'Giveaway pack', giveaway: true, skipped: 'which one?' }, { title: 'Batman #1', salePrice: 3 }] }] } }],
+    payments: [{ provider: 'whatnot', amount: 10 }],
+    soldLines: [{ title: 'Batman #1', quantity: 1, unit_price: 3, profit: 1.5, channel: 'Whatnot' }, { title: 'Pokemon 151 Booster', quantity: 2, unit_price: 7, profit: 2, channel: 'Whatnot' }],
+    openWebOrders: 1, openOrders: [{ created_at: '2026-12-27T18:00:00Z', number: 'MP-1042', customer: 'Pat' }] });
+  for (const want of ['Absolute Batman #14: $4.99 → $6.50', 'Mystery Comic #1', 'Spawn #1: $20.00 → $35.00 (PriceCharting)', 'Ultimate Spider-Man #12: price $5.00 → $4.00, count 2 → 1',
+    '1$ Start Comic on Screen ×2 · $3.50', 'Giveaway pack', 'Pokemon 151 Booster ×2 · $7.00 · Whatnot', 'Profit on what sold: $3.50', '#MP-1042 · Pat · paid Dec 27 (2 days)'])
+    assert.ok(m.body.includes(want), 'the email lists: ' + want + '\n' + m.body);
+  assert.ok(m.body.indexOf('Spawn #1') < m.body.indexOf('X-Men #1'), 'biggest price change first');
+  assert.equal(m.problems.length, 0, 'live-show auction sales are not a problem');
+  const many = buildMorningHealth({ now, review: Array.from({ length: 20 }, (_, i) => ({ name: 'Book ' + i, oldPrice: 1, newPrice: 1 + i })) });
+  assert.ok(many.body.includes('… and 5 more'), 'long lists are capped');
+  process.env.SHOW_MORNING && console.log(m.body);
+}
+
 console.log('Morning health summary: all-good, problems first, job notes and wiring checks passed');
