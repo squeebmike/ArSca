@@ -2275,6 +2275,13 @@ export function createDeckLabServerEngine(){
   return null;
  }
  function effects(text){
+  // Commander batch 24: Gustcloak -- "you may untap it/CARDNAME and remove it from combat".
+  if(/^(?:[Yy]ou may )?untap (?:it|CARDNAME) and remove it from combat\.$/.test(text))return {target:null,effects:[{t:'untapSelf'},{t:'removeSelfFromCombat'}]};
+  // Commander batch 24: "Defending player mills two cards / sacrifices a land" -- the player CARDNAME attacked.
+  {const dp=!effects.noDefender&&/^[Dd]efending player (.+)$/.exec(text);let own=null;if(dp){effects.noDefender=true;try{own=effects(text);}finally{effects.noDefender=false;}}
+   if(dp&&own&&own.kind!=='manual')return own;
+   if(dp){const r=effects('That player '+dp[1]);
+   if(r&&r.kind!=='manual'&&!r.target&&r.effects?.length&&!/"who":"defending"/.test(JSON.stringify(r.effects)))return {target:null,effects:[{t:'asDefender',effects:r.effects}]};}}
   // Commander batch 21: planeswalker deck helpers -- "[You may s]earch your library and/or graveyard for a card named N, reveal it, and put it into your hand. If you search your library this way, shuffle."
   {const nm=/^(?:[Yy]ou may s|[Ss])earch your library and\/or graveyard for a card named (.+?), reveal it, (?:and|then) put it into your hand\. If you search your library this way, shuffle\.$/.exec(text);
    if(nm)return {target:null,effects:[{t:'namedLibOrGrave',name:nm[1]}]};}
@@ -19364,6 +19371,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='setSourceShield'){const c=s.players.flatMap(x=>x.field).find(f=>f.id===e.id)||s.stack.find(it=>it.card?.id===e.id)?.card;
     (s.players[p].sourceShields||=[]).push({id:e.id,turn:s.turn,by:source.name});log(s,source.name+': the next damage '+(c?.name||'that source')+' would deal to '+(p?who(s,p):'you')+' this turn is prevented.');continue;}
+   if(e.t==='removeSelfFromCombat'){const me=onField(s,source.id);if(me){s.attackers=s.attackers.filter(id=>id!==me.id);if(s.blocks)delete s.blocks[me.id];log(s,me.name+' is removed from combat.');}continue;}
+   if(e.t==='asDefender'){const d=s.defOf?.[source.id]??(s.attackers.includes(source.id)?nextPlayer(s,p):null);if(d==null||!s.players[d]||s.players[d].eliminated)continue;apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets,d);return;}
    if(e.t==='namedLibOrGrave'){const x=s.players[p],nm=e.name.replace(/CARDNAME/g,source.name);
     const li=x.library.findIndex(c=>c.name===nm||c.name.split(' // ')[0]===nm);
     if(li>=0){const [c]=x.library.splice(li,1);x.hand.push(c);x.library=shuffled(x.library,()=>shuffleRandom(s));log(s,(p?who(s,p)+' reveals ':'You reveal ')+c.name+' from the library and put it into hand.');}

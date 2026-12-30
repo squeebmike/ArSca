@@ -355,3 +355,17 @@ for(const boosted of [false,true]){
   assert(!s.players[1].field.some(f=>f.id===bear.id));assert.equal(s.players[1].life,boosted?17:20);
 }
 console.log('Reveal a Dragon = behold');
+// ── Batch 24: Gustcloak ("untap it and remove it from combat"); "defending player mills two cards" ──
+{
+  const gust=card('Gustcloak Runner','Creature — Human Soldier','Whenever Gustcloak Runner becomes blocked, you may untap it and remove it from combat.',{power:'1',toughness:'1'});auto(gust);
+  const {s,put}=table();const g=put(0,gust),w=put(1,card('Wall','Creature — Wall','',{power:'3',toughness:'3'}));
+  s.phase='attack';E.attack(s,0,[g.id]);let blocked=false;
+  for(let k=0;k<40&&s.phase!=='main2';k++){if(s.pending){E.lookDone(s,s.pending.controller,[s.pending.ids?.[0]]);continue;}if(s.phase==='block'&&!blocked){blocked=true;E.block(s,1,{[g.id]:[w.id]});continue;}E.pass(s,s.priority);}
+  const me=s.players[0].field.find(f=>f.id===g.id);assert(me,'survives');assert(!me.tapped,'untapped');
+  const golem=card('Flint Golem','Artifact Creature — Golem','Whenever Flint Golem becomes blocked, defending player mills three cards.',{power:'2',toughness:'3'});auto(golem);
+  const t=table();const f=t.put(0,golem),b=t.put(1,card('Wall','Creature — Wall','',{power:'0',toughness:'4'}));for(let i=0;i<5;i++)t.put(1,card('Card'+i,'Instant',''),'library');
+  t.s.phase='attack';E.attack(t.s,0,[f.id]);blocked=false;
+  for(let k=0;k<40&&t.s.phase!=='main2';k++){if(t.s.pending){E.lookDone(t.s,t.s.pending.controller,[t.s.pending.ids?.[0]]);continue;}if(t.s.phase==='block'&&!blocked){blocked=true;E.block(t.s,1,{[f.id]:[b.id]});continue;}E.pass(t.s,t.s.priority);}
+  assert(t.s.log.includes('Opponent mills 3.'),'defender milled 3');
+  console.log('Gustcloak; defending player mills');
+}
