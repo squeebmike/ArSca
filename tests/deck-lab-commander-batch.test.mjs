@@ -147,3 +147,15 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   assert(s.players[1].graveyard.some(c=>c.id===bear.id),'an unhurt Bear goes to the graveyard');
   console.log('Kumano: exiles what it hurt');
 }
+// ── Batch 7: Sphere of Law (red sources: prevent 2), Protection of the Hekma (opponents' sources: prevent 1) ──
+{
+  const sphere=card('Sphere of Law','Enchantment','If a red source would deal damage to you, prevent 2 of that damage.');auto(sphere);
+  const hekma=card('Protection of the Hekma','Enchantment','If a source an opponent controls would deal damage to you, prevent 1 of that damage.');auto(hekma);
+  const bolt=(name,colors)=>card(name,'Instant',name+' deals 3 damage to any target.',{colors,mana_cost:'{0}'});
+  const shoot=(mine,colors)=>{const {s,put,resolve}=table();for(const m of mine)put(0,m);const b=put(1,bolt('Zap',colors),'hand');s.active=s.priority=1;E.cast(s,1,b.id,'player0');resolve();return 20-s.players[0].life;};
+  assert.equal(shoot([sphere],['R']),1,'red: 3-2');
+  assert.equal(shoot([sphere],['B']),3,'black is not stopped');
+  assert.equal(shoot([sphere,hekma],['R']),0,'both: 3-2-1');
+  assert.equal(shoot([hekma],['B']),2,'any opponent source: 3-1');
+  console.log('Spheres: prevent part of the damage');
+}

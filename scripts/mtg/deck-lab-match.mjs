@@ -8885,6 +8885,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     extra.chargeMana=true;return false;
    }
    // Wolverine: "If damage would be dealt to CARDNAME, instead that damage is dealt, but all other damage already dealt to him is healed." (2026-12-23)
+   // Commander batch 7 (2026-12-30): Spheres (Sphere of Law ...), Urza's Armor, Protection of the Hekma, Guardian Seraph.
+   if(mm=/^If an? (?:(white|blue|black|red|green) )?source( an opponent controls)? would deal damage to you, prevent (\d+) of that damage\.$/.exec(l)){(extra.damageDampen||=[]).push({color:mm[1]?COLOR_OF[mm[1]]:null,opp:!!mm[2],n:Number(mm[3])});return false;}
    // Commander batch 6 (2026-12-30): Kumano, Master Yamabushi; Kumano's Pupils; Incendiary Oracle.
    if(/^If a creature dealt damage by CARDNAME this turn would die, exile it instead\.$/.test(l)){extra.exileWhatItHurts=true;return false;}
    if(/^If damage would be dealt to CARDNAME, instead that damage is dealt, but all other damage already dealt to (?:it|him|her|them) is healed\.$/.test(l)){extra.healOnDamage=true;return false;}
@@ -14877,6 +14879,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  }
  function remainingDamage(s,to,n,source,controller,combat=false){
   if(n<=0||!to)return 0;
+  // Commander batch 7: "If a [color] source [an opponent controls] would deal damage to you, prevent N of that damage."
+  {const q=s.players.indexOf(to);if(q>=0&&!noPrevent(s)){const src=source&&typeof source==='object'?source:null,cols=src?colorsOf(src):[];
+   let cut=0;for(const f of to.field)for(const d of support(f).damageDampen||[])if((!d.color||cols.includes(d.color))&&(!d.opp||controller!=null&&controller!==q))cut+=d.n;
+   if(cut){n=Math.max(0,n-cut);if(!n)return 0;}}}
   // (bot 37) Ancient Adamantoise: damage to you and your other permanents is dealt to it instead.
   {const q=s.players.includes(to)?s.players.indexOf(to):s.players.findIndex(x=>x.field.includes(to)),ad=q>=0&&s.players[q].field.find(f=>f!==to&&isCreature(f)&&(support(f).hooks||[]).some(h=>h.on==='b37Redirect'));
    if(ad){log(s,n+' damage is dealt to '+ad.name+' instead.');if(source&&typeof source==='object')hit(s,source,ad,n,controller,combat);else ad.damage=(ad.damage||0)+n;return 0;}}
