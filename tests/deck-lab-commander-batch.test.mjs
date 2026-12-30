@@ -530,3 +530,13 @@ console.log('Reveal a Dragon = behold');
   const f=s.players[0].field.find(x=>x.name==='Stitchwing Skaab');assert.ok(f&&f.tapped,'returned tapped');assert.equal(s.players[0].hand.length,0);
   console.log('Discard two: return from graveyard');
 }
+// ── Batch 42: a quoted activated ability granted until end of turn (Lightning Volley) ──
+{
+  const lv=card('Lightning Volley','Instant','Until end of turn, creatures you control gain "{T}: This creature deals 1 damage to any target."',{mana_cost:'{3}{R}'});auto(lv);
+  const {s,put,resolve}=table();const b=put(0,card('Bear','Creature — Bear','',{power:'2',toughness:'2'}));b.sick=false;const h=put(0,lv,'hand');
+  for(let i=0;i<4;i++)put(0,card('Mountain','Basic Land — Mountain','({T}: Add {R}.)'));
+  E.cast(s,0,h.id,null);resolve();
+  const i=E.support(s.players[0].field.find(f=>f.id===b.id)).abilities.findIndex(a=>/deals 1 damage/.test(a.text));assert.ok(i>=0,'granted ability');
+  E.activate(s,0,b.id,i,'player1');resolve();assert.equal(s.players[1].life,19);
+  console.log('Granted activated ability until end of turn');
+}
