@@ -23,6 +23,8 @@ export function encodeFrame(frame, cal = {}, t = 0) {
   // Whole-body motion: the calibrated head position (cm) and whether the seat has it switched on.
   if (Array.isArray(cal.pos) && cal.pos.length === 3 && cal.pos.every(Number.isFinite)) d.c.p = cal.pos.map(x => r(x, 100));
   d.c.m = cal.body === false ? 0 : 1;
+  d.c.k = cal.collide === false ? 0 : 1;
+  // Measured arm lengths are only used on the seat (arm depth is applied there), so they aren't sent.
   return d;
 }
 
@@ -40,6 +42,6 @@ export function decodeFrame(d) {
   for (const [k, side] of [['l', 'left'], ['r', 'right']]) { const h = pts(d.h?.[k], 21); if (h) frame.hands[side] = { world: h }; }
   const c = d.c || {}, head = Array.isArray(c.h) && c.h.length === 4 && c.h.every(Number.isFinite) ? new THREE.Quaternion().fromArray(c.h).normalize() : null;
   const pos = Array.isArray(c.p) && c.p.length === 3 && c.p.every(Number.isFinite) ? c.p.map(x => Math.max(-500, Math.min(500, x))) : null;
-  const cal = { head, blink: Number.isFinite(c.b) ? c.b : 0.1, jaw: Number.isFinite(c.j) ? c.j : 0.03, pos, body: c.m !== 0 };
+  const cal = { head, blink: Number.isFinite(c.b) ? c.b : 0.1, jaw: Number.isFinite(c.j) ? c.j : 0.03, pos, body: c.m !== 0, collide: c.k !== 0 };
   return { frame, cal, t: Number(d.t) || 0 };
 }

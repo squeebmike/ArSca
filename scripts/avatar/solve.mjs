@@ -10,6 +10,7 @@
 // Rig. VRM humanoid bone names. Every bone's rest rotation is the identity (a "normalized" rig in a T-pose), so a bone's
 // rest direction is just the offset to its child. A pose is each bone's LOCAL rotation.
 import * as THREE from '../../assets/vendor/three-0.160.0.module.min.js';
+import { keepArmsOut } from './collide.mjs';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const Q = () => new THREE.Quaternion();
@@ -74,6 +75,26 @@ export function handRotation(side, hand) {
   return Q().setFromRotationMatrix(m);
 }
 
+// Splits a hand's local rotation (relative to the forearm) into twist about the forearm axis and the rest (swing).
+// `forearm` takes WRIST.forearmShare of the twist (up to WRIST.forearmTwist); the hand keeps the rest, with its swing
+// held to WRIST.swing and its own twist to WRIST.twist. Returns { forearm, hand } local quaternions.
+export const WRIST = { swing: 1.3, twist: 0.5, forearmShare: 0.75, forearmTwist: 1.9 };
+const angleOf = q => 2 * Math.acos(Math.min(1, Math.abs(q.w)));
+const scaleRot = (q, k) => Q().slerpQuaternions(I, q.w < 0 ? new THREE.Quaternion(-q.x, -q.y, -q.z, -q.w) : q, k);
+const capRot = (q, max) => { const a = angleOf(q); return a > max ? scaleRot(q, max / a) : q.clone(); };
+export function limitWrist(local, axis) {
+  if (!axis) return { forearm: Q(), hand: capRot(local, WRIST.swing) };
+  const a = axis.clone().normalize(), p = V(local.x, local.y, local.z).projectOnVector(a);
+  let twist = new THREE.Quaternion(p.x, p.y, p.z, local.w);
+  if (twist.lengthSq() < 1e-12) twist = Q(); else twist.normalize();
+  if (twist.w < 0) twist.set(-twist.x, -twist.y, -twist.z, -twist.w);
+  const swing = local.clone().multiply(twist.clone().invert());
+  const forearm = capRot(scaleRot(twist, WRIST.forearmShare), WRIST.forearmTwist);
+  const handTwist = capRot(forearm.clone().invert().multiply(twist), WRIST.twist);
+  // local = swing * twist = forearm * (forearm^-1 swing forearm) * (forearm^-1 twist).
+  return { forearm, hand: forearm.clone().invert().multiply(capRot(swing, WRIST.swing)).multiply(forearm).multiply(handTwist) };
+}
+
 // Head world rotation from the face landmarker's 4x4 facial transformation matrix (column-major).
 export function headRotation(matrixData) {
   if (!matrixData || matrixData.length < 16) return null;
@@ -129,7 +150,8 @@ export function solve({ face = null, pose = null, hands = [] } = {}, rest, cal =
   // Whole body (store, 2026-12-29: "if I get closer, my head gets closer ... Are we going to track this thing in 3D?"):
   // how far the head has moved from where it was at calibration. Toward the camera bends the body forward (a lean);
   // side to side and up/down move the whole avatar.
-  const body = bodyFromFace(face?.matrix, cal.pos, cal.body ?? opts.body ?? true);
+  const hipsSeen = [POSE.lHip, POSE.rHip].every(i => (pose?.world?.[i]?.visibility ?? 0) > 0.6);
+  const body = bodyFromFace(face?.matrix, cal.pos, cal.body ?? opts.body ?? true, { poseLean: hipsSeen });
   // Torso: half the twist in the spine, the rest in the chest.
   let chestW = Q();
   const c0 = pose?.world ? chestRotation(pose.world) : null;
@@ -144,13 +166,24 @@ export function solve({ face = null, pose = null, hands = [] } = {}, rest, cal =
   const shoulderW = chestW; // shoulder bones stay at rest; arms hang off the chest.
   // Arms.
   const sideKeys = { left: ['lShoulder', 'lElbow', 'lWrist'], right: ['rShoulder', 'rElbow', 'rWrist'] };
-  const lowerW = {};
+  const lowerW = {}, seenArm = {}, pts = {};
   for (const side of SIDES) {
     const [s, e, w] = sideKeys[side].map(k => pose?.world?.[POSE[k]]);
-    const seen = s && e && w && Math.min(s.visibility ?? 1, e.visibility ?? 1, w.visibility ?? 1) > (opts.minVisibility ?? 0.5);
-    if (!seen || !dir(side + 'UpperArm') || !dir(side + 'LowerArm')) { lowerW[side] = null; continue; }
-    const up = aimBone(shoulderW, dir(side + 'UpperArm'), toAvatar(e).sub(toAvatar(s)));
-    const lo = aimBone(up.world, dir(side + 'LowerArm'), toAvatar(w).sub(toAvatar(e)));
+    seenArm[side] = !!(s && e && w && Math.min(s.visibility ?? 1, e.visibility ?? 1, w.visibility ?? 1) > (opts.minVisibility ?? 0.5));
+    sideKeys[side].forEach((k, i) => { const p = [s, e, w][i]; if (p) pts[k] = toAvatar(p); });
+  }
+  // Arms can't go through the body or each other (collide.mjs). Only arms that are tracked take part.
+  if (c0 && (cal.collide ?? opts.collide ?? true) && seenArm.left && seenArm.right) keepArmsOut(pts, V(0, 1, 0).applyQuaternion(c0));
+  else if (c0 && (cal.collide ?? opts.collide ?? true) && (seenArm.left || seenArm.right)) {
+    const one = { lShoulder: pts.lShoulder, rShoulder: pts.rShoulder };
+    if (seenArm.left) { one.lElbow = pts.lElbow; one.lWrist = pts.lWrist; } else { one.rElbow = pts.rElbow; one.rWrist = pts.rWrist; }
+    keepArmsOut(one, V(0, 1, 0).applyQuaternion(c0));
+  }
+  for (const side of SIDES) {
+    const [s, e, w] = sideKeys[side].map(k => pts[k]);
+    if (!seenArm[side] || !dir(side + 'UpperArm') || !dir(side + 'LowerArm')) { lowerW[side] = null; continue; }
+    const up = aimBone(shoulderW, dir(side + 'UpperArm'), e.clone().sub(s));
+    const lo = aimBone(up.world, dir(side + 'LowerArm'), w.clone().sub(e));
     bones[side + 'UpperArm'] = up.local; bones[side + 'LowerArm'] = lo.local; lowerW[side] = lo.world;
   }
   // Hands and fingers.
@@ -159,10 +192,17 @@ export function solve({ face = null, pose = null, hands = [] } = {}, rest, cal =
   for (const side of SIDES) {
     const h = assigned[side];
     if (!h?.world || !lowerW[side]) continue;
-    const handW = handRotation(side, h.world);
-    if (!handW) continue;
+    const rawHandW = handRotation(side, h.world);
+    if (!rawHandW) continue;
     present[side] = true;
-    bones[side + 'Hand'] = lowerW[side].clone().invert().multiply(handW);
+    // A real wrist only bends so far, and turning the palm over happens in the forearm: most of the hand's twist goes
+    // to the forearm bone, and what's left is kept inside a wrist's range (store, 2026-12-30: "the hands are all
+    // twisted up").
+    const limited = limitWrist(lowerW[side].clone().invert().multiply(rawHandW), dir(side + 'LowerArm'));
+    bones[side + 'LowerArm'] = bones[side + 'LowerArm'].clone().multiply(limited.forearm);
+    lowerW[side] = lowerW[side].clone().multiply(limited.forearm);
+    bones[side + 'Hand'] = limited.hand;
+    const handW = lowerW[side].clone().multiply(limited.hand);
     for (const f of Object.values(FINGERS)) {
       let parent = handW;
       for (let k = 0; k < f.bones.length; k++) {
@@ -190,14 +230,19 @@ export function solve({ face = null, pose = null, hands = [] } = {}, rest, cal =
 // The face tracker's transformation matrix carries the head's position in centimetres (x right, y up, z toward the
 // camera, so z is minus the distance). Against the calibrated rest position: lean = forward bend of the spine
 // (radians, + toward the camera), root = how far to move the whole avatar (metres). Off, or not calibrated: nothing.
-export const BODY = { torso: 0.55, maxLean: 0.6, maxBack: 0.3, maxSide: 0.45, maxUp: 0.3, upShare: 0.7 };
-export function bodyFromFace(matrix, restPos, on = true) {
+// Store, 2026-12-30 ("It doesn't really work as far as the leaning"): a few centimetres of head wobble are ignored;
+// coming closer is split between a bend and moving the whole avatar toward the camera (a bend alone barely shows to a
+// camera straight in front); and when the body tracker already sees the lean (hips in view), only the move is added.
+export const BODY = { torso: 0.55, maxLean: 0.45, maxBack: 0.25, maxSide: 0.45, maxUp: 0.3, upShare: 0.7, dead: 0.03, bendShare: 0.5, maxNear: 0.3, maxFar: 0.15 };
+export function bodyFromFace(matrix, restPos, on = true, { poseLean = false } = {}) {
   if (!on || !matrix || matrix.length < 16 || !Array.isArray(restPos) || restPos.length !== 3) return { lean: 0, root: null };
-  const d = [0, 1, 2].map(i => (Number(matrix[12 + i]) - restPos[i]) / 100);
-  if (!d.every(Number.isFinite)) return { lean: 0, root: null };
+  const raw = [0, 1, 2].map(i => (Number(matrix[12 + i]) - restPos[i]) / 100);
+  if (!raw.every(Number.isFinite)) return { lean: 0, root: null };
   const clampN = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
-  const lean = clampN(Math.atan2(d[2], BODY.torso), -BODY.maxBack, BODY.maxLean);
+  const d = raw.map(x => Math.sign(x) * Math.max(0, Math.abs(x) - BODY.dead));
+  const bend = poseLean ? 0 : d[2] * BODY.bendShare, move = d[2] - bend;
+  const lean = clampN(Math.atan2(bend, BODY.torso), -BODY.maxBack, BODY.maxLean);
   // Leaning in also drops the head a little; don't count that drop as sinking down.
   const leanDrop = BODY.torso * (1 - Math.cos(lean));
-  return { lean, root: { x: clampN(d[0], -BODY.maxSide, BODY.maxSide), y: clampN((d[1] + leanDrop) * BODY.upShare, -BODY.maxUp, BODY.maxUp), z: 0 } };
+  return { lean, root: { x: clampN(d[0], -BODY.maxSide, BODY.maxSide), y: clampN((d[1] + leanDrop) * BODY.upShare, -BODY.maxUp, BODY.maxUp), z: clampN(move, -BODY.maxFar, BODY.maxNear) } };
 }

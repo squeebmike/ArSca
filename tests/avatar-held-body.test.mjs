@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from '../assets/vendor/three-0.160.0.module.min.js';
-import { solve, bodyFromFace, BODY, POSE } from '../scripts/avatar/solve.mjs';
+import { solve, bodyFromFace, BODY, POSE, limitWrist, WRIST } from '../scripts/avatar/solve.mjs';
+import { keepArmsOut, closestSegments, BODY_SHAPE } from '../scripts/avatar/collide.mjs';
 import { createMannequin } from '../scripts/avatar/rig.mjs';
 import { encodeFrame, decodeFrame } from '../scripts/avatar/wire.mjs';
 import { pickHeld, handsBox, holdGeometry, HeldTracker, cleanHeld, sidesCode, HeldItem, NOT_HELD } from '../scripts/avatar/held.mjs';
@@ -20,25 +21,33 @@ const faceAt = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
   const still = bodyFromFace(faceAt(0, 0, -50), [0, 0, -50]);
   near(still.lean, 0, 1e-9, 'at rest no lean'); near(still.root.x, 0, 1e-9, 'at rest no slide');
   const closer = bodyFromFace(faceAt(0, 0, -35), [0, 0, -50]);
-  assert.ok(closer.lean > 0.2 && closer.lean <= BODY.maxLean, 'leaning 15 cm in bends forward: ' + closer.lean);
+  assert.ok(closer.lean > 0.08 && closer.lean <= BODY.maxLean, 'leaning 15 cm in bends forward: ' + closer.lean);
+  assert.ok(closer.root.z > 0.05, 'and moves toward the camera: ' + closer.root.z);
+  // Store, 2026-12-30: a few centimetres of head wobble do nothing.
+  const wobble = bodyFromFace(faceAt(2, -2, -48), [0, 0, -50]);
+  assert.equal(wobble.lean, 0); assert.equal(wobble.root.x, 0); assert.equal(wobble.root.z, 0);
+  // The body tracker already sees the lean when the hips are in view: no extra bend then, only the move.
+  const seen = bodyFromFace(faceAt(0, 0, -35), [0, 0, -50], true, { poseLean: true });
+  assert.equal(seen.lean, 0); assert.ok(seen.root.z > closer.root.z);
   assert.ok(bodyFromFace(faceAt(0, 0, -70), [0, 0, -50]).lean < 0, 'leaning back bends back');
   near(bodyFromFace(faceAt(0, 0, 50), [0, 0, -50]).lean, BODY.maxLean, 1e-9, 'lean is capped');
-  near(bodyFromFace(faceAt(10, 0, -50), [0, 0, -50]).root.x, 0.1, 1e-9, 'sliding 10 cm moves 10 cm');
+  near(bodyFromFace(faceAt(10, 0, -50), [0, 0, -50]).root.x, 0.07, 1e-9, 'sliding 10 cm moves 7 (past the 3 cm dead zone)');
   near(bodyFromFace(faceAt(200, 0, -50), [0, 0, -50]).root.x, BODY.maxSide, 1e-9, 'sliding is capped');
   assert.ok(bodyFromFace(faceAt(0, 20, -50), [0, 0, -50]).root.y > 0.1, 'standing up raises the avatar');
   // In the solve: the spine bends toward the camera (+Z) and the root offset comes out.
   const up = new THREE.Vector3(0, 1, 0);
   const lean = solve({ face: { matrix: faceAt(0, 0, -35), blendshapes: {} } }, rest, { pos: [0, 0, -50] });
-  assert.ok(up.clone().applyQuaternion(lean.bones.spine).z > 0.15, 'spine leans toward the camera');
+  assert.ok(up.clone().applyQuaternion(lean.bones.spine).z > 0.08, 'spine leans toward the camera');
   assert.ok(lean.root && lean.root.x === 0, 'root offset returned');
   const off = solve({ face: { matrix: faceAt(0, 0, -35), blendshapes: {} } }, rest, { pos: [0, 0, -50], body: false });
   assert.equal(off.bones.spine, undefined); assert.equal(off.root, null);
   // Mirror me flips the slide: moving to your right moves the avatar to the same screen side.
-  near(bodyFromFace(mirrorFrame({ face: { matrix: faceAt(10, 0, -50) } }).face.matrix, [0, 0, -50]).root.x, -0.1, 1e-9, 'mirrored slide');
+  near(bodyFromFace(mirrorFrame({ face: { matrix: faceAt(10, 0, -50) } }).face.matrix, [0, 0, -50]).root.x, -0.07, 1e-9, 'mirrored slide');
   // The rest position and the switch travel to the stage.
-  const d = encodeFrame({ face: { matrix: faceAt(1, 2, -40), blendshapes: {} } }, { pos: [1.234, -2, -48.5], body: false }, 1);
+  const d = encodeFrame({ face: { matrix: faceAt(1, 2, -40), blendshapes: {} } }, { pos: [1.234, -2, -48.5], body: false, collide: false }, 1);
   const back = decodeFrame(JSON.parse(JSON.stringify(d)));
-  assert.deepEqual(back.cal.pos, [1.23, -2, -48.5]); assert.equal(back.cal.body, false);
+  assert.deepEqual(back.cal.pos, [1.23, -2, -48.5]); assert.equal(back.cal.body, false); assert.equal(back.cal.collide, false);
+  assert.equal(decodeFrame(encodeFrame({}, {}, 1)).cal.collide, true, 'collisions on by default');
   assert.equal(decodeFrame(encodeFrame({}, {}, 1)).cal.pos, null);
   assert.equal(decodeFrame({ ...d, c: { ...d.c, p: [1, 'x', 3] } }).cal.pos, null, 'bad rest position dropped');
 }
@@ -111,4 +120,37 @@ assert.match(room, /const d = cleanHeld\(m\.d\), out = JSON\.stringify\(\{ type:
 assert.ok(fs.existsSync(new URL('../assets/vendor/mediapipe/models/efficientdet_lite0.tflite', import.meta.url)), 'the detector model is bundled');
 const html = fs.readFileSync(new URL('../avatar-studio.html', import.meta.url), 'utf8');
 assert.match(html, /id="body" type="checkbox" checked/); assert.match(html, /id="held" type="checkbox" checked/);
-console.log('Avatar whole-body motion and held-item checks passed');
+
+// ── collisions (store, 2026-12-30: "my arms can't cross, my arms can't go in my body") ──
+{
+  const P = (x, y, z) => new THREE.Vector3(x, y, z);
+  const base = () => ({ lShoulder: P(0.18, 1.4, 0), rShoulder: P(-0.18, 1.4, 0), lElbow: P(0.2, 1.15, 0.05), rElbow: P(-0.2, 1.15, 0.05) });
+  // A wrist pushed into the chest comes out to the front.
+  const into = { ...base(), lWrist: P(0.02, 1.2, 0.0), rWrist: P(-0.3, 1.0, 0.1) };
+  assert.ok(keepArmsOut(into) > 0);
+  assert.ok(into.lWrist.z >= BODY_SHAPE.halfDepth * 0.36 - 1e-6, 'wrist out in front of the chest: ' + into.lWrist.z);
+  // Arms that would pass through each other stay a forearm's thickness apart, the nearer one in front.
+  const cross = { ...base(), lElbow: P(0.2, 1.15, 0.3), rElbow: P(-0.2, 1.15, 0.3), lWrist: P(-0.15, 1.25, 0.31), rWrist: P(0.15, 1.25, 0.3) };
+  keepArmsOut(cross);
+  const c = closestSegments(cross.lElbow, cross.lWrist, cross.rElbow, cross.rWrist);
+  assert.ok(c.c1.distanceTo(c.c2) >= 2 * BODY_SHAPE.armRadius * 0.36 - 1e-6, 'forearms apart: ' + c.c1.distanceTo(c.c2));
+  assert.ok(c.c1.z > c.c2.z, 'the arm that was nearer the camera stays in front');
+  // Arms out to the sides, nothing touching: nothing moves.
+  const free = { ...base(), lElbow: P(0.45, 1.4, 0), rElbow: P(-0.45, 1.4, 0), lWrist: P(0.7, 1.4, 0), rWrist: P(-0.7, 1.4, 0) };
+  const before = JSON.stringify(free); assert.equal(keepArmsOut(free), 0); assert.equal(JSON.stringify(free), before);
+  // A hand into the face stops at the face.
+  const face = { ...base(), lElbow: P(0.2, 1.3, 0.2), lWrist: P(0.0, 1.62, 0.05) };
+  keepArmsOut(face);
+  assert.ok(face.lWrist.distanceTo(P(0, 1.4 + 0.62 * 0.36, 0.05 * 0.36)) >= (BODY_SHAPE.headRadius + BODY_SHAPE.armRadius) * 0.36 - 1e-6);
+}
+// ── wrist limits (store, 2026-12-30: "the hands are all twisted up") ──
+{
+  const ax = new THREE.Vector3(1, 0, 0);
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, 0.3, 0.2));
+  const r = limitWrist(q, ax);
+  assert.ok(r.forearm.clone().multiply(r.hand).angleTo(q) < 1e-6, 'a normal wrist pose is kept exactly');
+  assert.ok(Math.abs(new THREE.Vector3(r.forearm.x, r.forearm.y, r.forearm.z).normalize().dot(ax)) > 0.999, 'the forearm only twists about itself');
+  const bad = limitWrist(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 2.9), ax);
+  assert.ok(2 * Math.acos(Math.min(1, Math.abs(bad.hand.w))) <= WRIST.swing + 1e-6, 'a broken-looking bend is capped');
+}
+console.log('Avatar whole-body motion, collision, wrist and held-item checks passed');
