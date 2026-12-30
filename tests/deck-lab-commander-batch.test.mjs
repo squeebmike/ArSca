@@ -218,3 +218,13 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   assert.equal(s.players[0].life,18,'Ogre damage prevented, Goblin hits');
   console.log('Circle of Protection: chosen source');
 }
+// ── Batch 13: Phyrexian mana in activated ability costs ──
+{
+  const {s,put,resolve}=table();const gob=put(0,card('Phyrexian Cleric','Creature — Phyrexian Cleric','{1}{B/P}, {T}: Draw a card.',{power:'1',toughness:'1'}));gob.sick=false;
+  put(0,card('Plains','Basic Land — Plains','({T}: Add {W}.)'));const hand=s.players[0].hand.length;
+  E.activate(s,0,gob.id,0);resolve();assert.equal(s.players[0].life,18,'2 life for {B/P}');assert.equal(s.players[0].hand.length,hand+1);
+  const t=table();const g2=t.put(0,card('Phyrexian Cleric','Creature — Phyrexian Cleric','{1}{B/P}, {T}: Draw a card.',{power:'1',toughness:'1'}));g2.sick=false;
+  t.put(0,card('Swamp','Basic Land — Swamp','({T}: Add {B}.)'));t.put(0,card('Swamp','Basic Land — Swamp','({T}: Add {B}.)'));
+  E.activate(t.s,0,g2.id,0);t.resolve();assert.equal(t.s.players[0].life,20,'paid with {B} when it can');
+  console.log('Phyrexian mana in ability costs');
+}
