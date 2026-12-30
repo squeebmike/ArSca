@@ -1398,6 +1398,8 @@ export async function pullWhatnotEdits(storeId, deps, { limit = PULL_PER_RUN, no
       if (plan.qty != null) patch.quantity = plan.qty;
       if (Object.keys(patch).length) {
         await deps.updateItem(id, row, patch);
+        // By name, for the morning email (scripts/morning-health.mjs).
+        (out.edits ||= []).length < 25 && out.edits.push({ name: String(row.data?.name || id).slice(0, 80), ...(plan.price != null ? { price: [Number(link.price), plan.price] } : {}), ...(plan.qty != null ? { qty: [Number(link.qty), plan.qty] } : {}) });
         if (plan.price != null) { link.price = plan.price; out.prices++; }
         if (plan.qty != null) { link.qty = plan.qty; out.counts++; }
         delete link.pendingDrop;

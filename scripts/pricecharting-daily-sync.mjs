@@ -537,7 +537,8 @@ export async function runPriceChartingServerSync(storeId, deps, now = Date.now()
       } catch (e) { out.failed++; (out.errors ||= []).length < 5 && out.errors.push(row.id + ': ' + String(e.message || e).slice(0, 120)); continue; }
       out.checked++;
       if (plan.kind !== 'review') settled.add(row.id); // off the review list
-      if (plan.kind === 'applied') out.applied++;
+      // What changed, by name, for the morning email (scripts/morning-health.mjs); a few per run.
+      if (plan.kind === 'applied') { out.applied++; (out.appliedItems ||= []).length < 25 && out.appliedItems.push({ name: String(row.data?.name || row.id).slice(0, 80), from: marketOf(row.data || {}), to: marketOf(plan.data || {}) }); }
       else if (plan.kind === 'unchanged') out.unchanged++;
       else if (plan.kind === 'review') { out.review++; queue.push(plan.proposal); }
       else if (plan.kind === 'cover') out.coverPrice++;

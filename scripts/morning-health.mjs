@@ -10,6 +10,15 @@ export const MORNING_HOUR = 7; // Pacific
 const HOUR = 3600000;
 const usd = n => '$' + (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
 const ago = (at, now) => { const m = Math.round((now - Date.parse(at)) / 60000); return !Number.isFinite(m) ? 'never' : m < 90 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
+// Item lists (store, 2026-12-30: "give me more info ... We have it all"): names, not just counts. Capped so the
+// email stays readable; the rest is "and N more".
+const LIST_MAX = 15;
+const name = v => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 70) || '(no name)';
+function list(lines, items, fmt, max = LIST_MAX) {
+  for (const x of items.slice(0, max)) lines.push('    • ' + fmt(x));
+  if (items.length > max) lines.push(`    … and ${items.length - max} more`);
+}
+const shortDay = at => new Date(at).toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric' });
 const pacificTime = at => new Date(at).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' });
 
 // A job's "last ran / last problem" note (KV job-health:<name>). Written when
@@ -46,10 +55,21 @@ export function buildMorningHealth(data) {
       lines.push(`  Stopped early on ${refused.length} of ${runs.length} runs: ${why}`);
       if (refused.length >= Math.max(2, runs.length / 2)) problems.push(`PriceCharting refused most comic/sports price updates (${refused.length} of ${runs.length} runs): ${why}.`);
     }
+    const updated = runs.flatMap(r => r.result.appliedItems || []);
+    if (updated.length) { lines.push('  Prices updated:'); list(lines, updated, x => `${name(x.name)}: ${usd(x.from)} → ${usd(x.to)}`); }
     const needs = runs.reduce((n, r) => n + (Number(r.result.needsPrice) || 0), 0);
-    if (needs) lines.push(`  ${needs} comic${needs === 1 ? '' : 's'} with no price and no cover price -- set one in the dashboard`);
+    if (needs) {
+      lines.push(`  ${needs} comic${needs === 1 ? '' : 's'} with no price and no cover price -- set one in the dashboard:`);
+      list(lines, [...new Set(runs.flatMap(r => r.result.needsPriceItems || []))], name);
+    }
   }
-  if (data.reviewWaiting) lines.push(`  ${data.reviewWaiting} price change${data.reviewWaiting === 1 ? '' : 's'} waiting in PRICE SYNC`);
+  const review = Array.isArray(data.review) ? data.review : [];
+  const waiting = data.reviewWaiting || review.length;
+  if (waiting) {
+    lines.push(`  ${waiting} price change${waiting === 1 ? '' : 's'} waiting in PRICE SYNC${review.length ? ' (biggest first):' : ''}`);
+    const big = review.slice().sort((a, b) => Math.abs(Number(b.newPrice) - Number(b.oldPrice)) - Math.abs(Number(a.newPrice) - Number(a.oldPrice)));
+    list(lines, big, x => `${name(x.name)}: ${usd(x.oldPrice)} → ${usd(x.newPrice)}${x.source ? ' (' + String(x.source).slice(0, 40) + ')' : ''}`);
+  }
 
   // Pokemon prices.
   const poke = data.health?.pokemon;
@@ -90,8 +110,22 @@ export function buildMorningHealth(data) {
     if (errs.length) { lines.push('  Problem: ' + errs[0]); problems.push('Whatnot sync: ' + errs[0]); }
     const recorded = (data.whatnotRuns || []).reduce((n, r) => n + ((r.result?.orders || []).length), 0);
     const pulled = (data.whatnotRuns || []).reduce((n, r) => n + (Number(r.result?.fromWhatnot?.prices) || 0) + (Number(r.result?.fromWhatnot?.counts) || 0), 0);
-    if (pulled) lines.push(`  ${pulled} price/count edit${pulled === 1 ? '' : 's'} made in the Whatnot app brought into the dashboard`);
+    if (pulled) {
+      lines.push(`  ${pulled} price/count edit${pulled === 1 ? '' : 's'} made in the Whatnot app brought into the dashboard:`);
+      list(lines, (data.whatnotRuns || []).flatMap(r => r.result?.fromWhatnot?.edits || []), x => name(x.name) + ': ' + [x.price && `price ${usd(x.price[0])} → ${usd(x.price[1])}`, x.qty && `count ${x.qty[0]} → ${x.qty[1]}`].filter(Boolean).join(', '));
+    }
     if (recorded) lines.push(`  ${recorded} order${recorded === 1 ? '' : 's'} recorded by the sync in the last 24 hours`);
+    // Sold on Whatnot without an inventory item behind it (live-show auctions like "1$ Start Comic on Screen #12"
+    // mostly), grouped by title without the running number. Not a problem, just where those sales came from.
+    const unmatched = (data.whatnotRuns || []).flatMap(r => (r.result?.orders || []).flatMap(o => (o.recorded || []).filter(x => x.unlinked && !x.skipped)));
+    if (unmatched.length) {
+      const groups = new Map();
+      for (const x of unmatched) { const k = name(x.title).replace(/\s*#\d+$/, ''); const g = groups.get(k) || { title: k, n: 0, total: 0 }; g.n++; g.total += Number(x.salePrice) || 0; groups.set(k, g); }
+      lines.push(`  ${unmatched.length} Whatnot sale${unmatched.length === 1 ? '' : 's'} with no inventory item behind ${unmatched.length === 1 ? 'it' : 'them'}:`);
+      list(lines, [...groups.values()].sort((x, y) => y.total - x.total), g => `${g.title}${g.n > 1 ? ' ×' + g.n : ''} · ${usd(g.total)}`);
+    }
+    const which = (data.whatnotRuns || []).flatMap(r => (r.result?.orders || []).flatMap(o => (o.recorded || []).filter(x => x.skipped === 'which one?')));
+    if (which.length) { lines.push(`  ${which.length} giveaway${which.length === 1 ? '' : 's'} waiting on "Which one?" in the dashboard:`); list(lines, which, x => name(x.title)); }
   }
 
   // eBay.
@@ -119,10 +153,21 @@ export function buildMorningHealth(data) {
     for (const [label, v] of chans) lines.push(`  ${label}: ${v.n} · ${usd(v.total)}`);
     lines.push(`  Total: ${usd(chans.reduce((n, [, v]) => n + v.total, 0))}`);
   }
+  // What sold, biggest first, with its channel and profit where known.
+  const sold = (data.soldLines || []).filter(l => l && l.title);
+  if (sold.length) {
+    const profit = sold.reduce((n, l) => n + (Number(l.profit) || 0), 0);
+    if (sold.some(l => l.profit != null)) lines.push(`  Profit on what sold: ${usd(profit)}`);
+    lines.push('  What sold:');
+    list(lines, sold.slice().sort((a, b) => (Number(b.unit_price) || 0) * (Number(b.quantity) || 1) - (Number(a.unit_price) || 0) * (Number(a.quantity) || 1)),
+      l => `${name(l.title)}${Number(l.quantity) > 1 ? ' ×' + l.quantity : ''} · ${usd(l.unit_price)}${l.channel ? ' · ' + l.channel : ''}`, 25);
+  }
 
   // Orders waiting.
   lines.push('', 'ORDERS WAITING');
   lines.push(`  Website orders not fulfilled: ${data.openWebOrders || 0}`);
+  list(lines, (data.openOrders || []).slice().sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))),
+    o => `${o.number ? '#' + o.number + ' · ' : ''}${o.customer ? name(o.customer) + ' · ' : ''}paid ${shortDay(o.created_at)} (${Math.max(0, Math.floor((now - Date.parse(o.created_at)) / 86400000))} days)`, 25);
   if ((data.oldWebOrders || 0) > 0) problems.push(`${data.oldWebOrders} paid website order${data.oldWebOrders === 1 ? '' : 's'} over 2 days old and not fulfilled.`);
 
   const head = problems.length ? `${problems.length} thing${problems.length === 1 ? '' : 's'} need a look` : 'All good';

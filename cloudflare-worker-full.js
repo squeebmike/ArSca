@@ -21985,17 +21985,19 @@ async function morningHealthFor(env, storeId, now = Date.now()) {
   const s = encodeURIComponent(storeId), since = new Date(now - 86400000).toISOString();
   const db = async path => (await supabaseAdminFetch(env, path).catch(() => ({ data: [] }))).data || [];
   const kv = async key => env.LBA_KV ? await env.LBA_KV.get(key, 'json').catch(() => null) : null;
-  const [priceRuns, whatnotRuns, payments, webOrders, review, whatnotLast, ebay, pokemon, mtg, focEbay] = await Promise.all([
+  const [priceRuns, whatnotRuns, payments, webOrders, review, whatnotLast, ebay, pokemon, mtg, focEbay, soldLines] = await Promise.all([
     db(`server_job_runs?job=eq.pricecharting-sync&store_id=eq.${s}&started_at=gte.${encodeURIComponent(since)}&select=started_at,result&order=started_at.desc&limit=48`),
     db(`server_job_runs?job=eq.whatnot-sync&store_id=eq.${s}&started_at=gte.${encodeURIComponent(since)}&select=started_at,result&limit=200`),
-    db(`pos_payments?store_id=eq.${s}&created_at=gte.${encodeURIComponent(since)}&status=not.in.(refunded,failed,pending,canceled,cancelled,voided)&select=provider,method,amount&limit=2000`),
-    db(`storefront_orders?store_id=eq.${s}&fulfillment_status=neq.fulfilled&created_at=gte.${encodeURIComponent(new Date(now - 30 * 86400000).toISOString())}&select=id,sale_id,created_at&limit=500`),
+    db(`pos_payments?store_id=eq.${s}&created_at=gte.${encodeURIComponent(since)}&status=not.in.(refunded,failed,pending,canceled,cancelled,voided)&select=provider,method,amount,sale_id&limit=2000`),
+    db(`storefront_orders?store_id=eq.${s}&fulfillment_status=neq.fulfilled&created_at=gte.${encodeURIComponent(new Date(now - 30 * 86400000).toISOString())}&select=id,sale_id,created_at,confirmation_number,customer_name&limit=500`),
     kv('price-sync-review:' + storeId),
     kv('whatnot-sync-last:' + storeId),
     kv('job-health:ebay:' + storeId),
     kv('job-health:pokemon:' + storeId),
     kv('job-health:mtg:' + storeId),
     kv('job-health:foc-ebay-check'),
+    // What sold (names, for the email's list).
+    db(`pos_sale_lines?store_id=eq.${s}&created_at=gte.${encodeURIComponent(since)}&select=sale_id,title,quantity,unit_price,profit&limit=500`),
   ]);
   // Only paid website orders count as waiting.
   const saleIds = [...new Set(webOrders.map(o => o.sale_id).filter(Boolean))];
@@ -22005,7 +22007,11 @@ async function morningHealthFor(env, storeId, now = Date.now()) {
     now, storeName: storeId === whatnotStoreId(env) ? 'The Mana Pocket' : '', priceRuns, whatnotRuns, whatnotLast,
     whatnotConnected: !!env.WHATNOT_API_KEY && storeId === whatnotStoreId(env), health: { ebay, pokemon, mtg, focEbay }, payments, day: 'last 24 hours',
     openWebOrders: open.length, oldWebOrders: open.filter(o => now - Date.parse(o.created_at) > 2 * 86400000).length,
-    reviewWaiting: Array.isArray(review) ? review.length : 0,
+    reviewWaiting: Array.isArray(review) ? review.length : 0, review: Array.isArray(review) ? review : [],
+    openOrders: open.map(o => ({ created_at: o.created_at, number: o.confirmation_number || '', customer: o.customer_name || '' })),
+    // Each sold line with its channel, from the sale's payment (lines of voided/refunded sales have no live payment).
+    soldLines: (() => { const ch = new Map(payments.map(p => [p.sale_id, p.provider || p.method || ''])); const label = c => ({ whatnot: 'Whatnot', ebay: 'eBay', stripe: 'Website', cash: 'Cash', card: 'Card', shopify: 'Shopify' }[String(c).toLowerCase()] || c);
+      return soldLines.filter(l => ch.has(l.sale_id)).map(l => ({ ...l, channel: label(ch.get(l.sale_id)) })); })(),
   });
 }
 async function runScheduledMorningHealth(env, now = Date.now()) {
