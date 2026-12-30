@@ -103,7 +103,8 @@ import { runPokemonLinkSync } from './scripts/pokemon-link-sync.mjs';
 import { runPokemonServerSync } from './scripts/pokemon-daily-sync.mjs';
 import { runMtgServerSync } from './scripts/mtg-daily-sync.mjs';
 import { runWebOrderNotify, WEB_ORDER_NOTIFY } from './scripts/web-order-notify.mjs';
-import { offerAllowed, offerAmountProblem, createRequest, markOfferHeld, decideOffer, expireOffers, offerCustomerEmail } from './scripts/storefront-offers.mjs';
+import { offerAllowed, offerAmountProblem, createRequest, markOfferHeld, decideOffer, expireOffers, offerCustomerEmail, sendQuote, loadQuote, publicQuote, quoteLine, markQuotePaid } from './scripts/storefront-offers.mjs';
+import { artQuotePageBody } from './scripts/art-quote-page.mjs';
 import { KEY_PROVIDERS, cleanApiKey, lastFour, sealApiKey, storeApiKeys, clearStoreKeyCache, envWithStoreKeys, envWithSharedPokemonKey, envWithSharedPriceChartingKey } from './scripts/store-api-keys.mjs';
 import { storeFeatures, walledRequest, featureForPath, storesWithFeature, isPlatformStore, rowFromFeatures, clearStoreFeatureCache, FEATURE_KEYS } from './scripts/store-features.mjs';
 import { trackSharedServiceUsage } from './scripts/shared-service-usage.mjs';
@@ -727,6 +728,23 @@ async function loadCartForShipping(env, storeId, requestedItemsRaw) {
   return { lineItems, subtotalCents, totalQuantity, allRawSingles, totalWeightOz, shippingPackage:cartShippingPackage(shippingLines), shippingError };
 }
 
+// A quoted art request (scripts/storefront-offers.mjs): one line at the quoted price, on the blank or book it's for
+// (that copy must still be here). Same shape as loadCartForShipping.
+async function loadQuoteCart(env, storeId, row, option) {
+  const unitPrice = option.cents / 100;
+  let d = {}, item = null;
+  if (row.item_id) {
+    const { data } = await supabaseAdminFetch(env, `inventory_items?id=eq.${encodeURIComponent(row.item_id)}&store_id=eq.${encodeURIComponent(storeId)}&select=id,data,status&limit=1`);
+    item = data?.[0] || null; d = item?.data || {};
+    const qty = Number(d.quantity ?? d.qty ?? 1) || 0;
+    if (!item || qty < 1 || d.soldAt || d.archivedAt) return { error: json({ ok:false, error:'That copy is no longer here. Contact the shop and we will sort it out.' }, 409) };
+  }
+  const line = { ...quoteLine(row, option, item), costBasis:item ? inventoryCostBasisFromData(d) : 0, category:d.category || d.type || 'Art', condition:d.condition || d.grade || '', imageUrl:/^https:\/\//i.test(String(row.item_image || '')) ? row.item_image : '' };
+  const pkg = packageFor({ category:'Comic', ...d }, unitPrice);
+  const shippingError = !(Number(d.shipWeightOz) > 0) && !shippingWeightProposal({ category:'Comic', ...d }, unitPrice) ? 'Shipping for this needs a packed-weight check. Contact the shop for a shipping quote or choose pickup.' : '';
+  return { lineItems:[line], subtotalCents:option.cents, totalQuantity:1, allRawSingles:['pwe', 'bubble'].includes(pkg.kind), totalWeightOz:pkg.contentsOz, shippingPackage:cartShippingPackage([{ package:pkg, quantity:1 }]), shippingError };
+}
+
 // Picks a padded envelope for a small, all-raw-singles order and a small box
 // otherwise, sized up slightly as quantity grows -- mirrors the shape of the
 // old flat-rate rule, but the resulting parcel now feeds a real carrier
@@ -1177,6 +1195,9 @@ function offerDeps(env) {
     loadItem:(e, storeId, id) => loadShopItem(env, storeId, id),
     isAvailable:isStorefrontItemAvailable,
     notifyStore:async (storeId, subject, text) => { const to = WEB_ORDER_NOTIFY[storeId]; if (to) await sendEmail(env, to, subject, text, { storeId }); },
+    sendEmail:(to, subject, text) => sendEmail(env, to, subject, text, {}),
+    token:() => [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join(''),
+    quoteUrl:(id, token) => `https://www.themanapocket.com/art-quote?q=${encodeURIComponent(id)}&k=${encodeURIComponent(token)}`,
     notifyCustomer:async (offer, outcome, note) => { if (!offer.customer_email) return; const m = offerCustomerEmail(offer, outcome, note); await sendEmail(env, offer.customer_email, m.subject, m.text, { storeId:offer.store_id }); },
     cancelSale:(storeId, saleId) => supabaseAdminFetch(env, `pos_sales?id=eq.${encodeURIComponent(saleId)}&store_id=eq.${encodeURIComponent(storeId)}&status=eq.offer`, { method:'PATCH', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ status:'cancelled' }) }),
     // The charge went through: finish the order the same way a paid checkout does.
@@ -2049,6 +2070,7 @@ async function settleStripePaymentFromStripe(env, payment, { confirmedBy } = {})
     const card = charge?.payment_method_details?.card || {};
     await patchPayment({ status:'succeeded', stripe_charge_id:charge?.id || null, card_brand:card.brand || null, card_last4:card.last4 || null, ...(confirmedBy ? { confirmed_by:confirmedBy } : {}), confirmed_at:at });
     if (payment.sale_id) await fulfillStorefrontOrderInventory(env, payment.sale_id, payment.store_id).catch(e => console.error('Paid-order fulfillment failed:', payment.sale_id, e.message));
+    if (pi.metadata?.arsca_quote_id) await markQuotePaid(offerDeps(env), { quoteId:pi.metadata.arsca_quote_id, saleId:payment.sale_id }).catch(e => console.error('Quote paid sync failed:', e.message));
   } else if (pi.status !== payment.status) {
     await patchPayment({ status:pi.status });
     if (pi.status === 'canceled' && payment.sale_id) await releaseStorefrontPointsIfUnpayable(env, payment.sale_id, payment.store_id);
@@ -2084,6 +2106,7 @@ async function syncStripeWebhookPayment(env, event, mode) {
     const payment=paymentRows?.[0];
     if(payment?.sale_id&&payment?.store_id&&patch.status==='succeeded'){
       await fulfillStorefrontOrderInventory(env,payment.sale_id,payment.store_id).catch(e=>console.error('Storefront order fulfillment failed:',e.message));
+      if(object.metadata?.arsca_quote_id)await markQuotePaid(offerDeps(env),{quoteId:object.metadata.arsca_quote_id,saleId:payment.sale_id}).catch(e=>console.error('Quote paid sync failed:',e.message));
     }
     if(event.type==='payment_intent.amount_capturable_updated'&&object.metadata?.source==='storefront_offer'){
       await markOfferHeld(env,offerDeps(env),{intentId}).catch(e=>console.error('Offer hold sync failed:',e.message));
@@ -8371,9 +8394,19 @@ async function routeRequest(request, env, ctx) {
       const storeId = String(url.searchParams.get('store_id') || request.headers.get('X-Store-Id') || '').trim();
       const auth = await requireStoreUser(request, env, storeId);
       if (auth.error) return auth.error;
-      const { data, response } = await supabaseAdminFetch(env, `storefront_offers?store_id=eq.${encodeURIComponent(storeId)}&status=neq.awaiting_card&select=id,kind,item_id,item_name,item_image,list_price_cents,offer_cents,message,customer_name,customer_email,customer_phone,status,store_note,decided_at,created_at&order=created_at.desc&limit=100`);
+      const { data, response } = await supabaseAdminFetch(env, `storefront_offers?store_id=eq.${encodeURIComponent(storeId)}&status=neq.awaiting_card&select=id,kind,item_id,item_name,item_image,list_price_cents,offer_cents,message,customer_name,customer_email,customer_phone,status,store_note,decided_at,created_at,quote,sale_id&order=created_at.desc&limit=100`);
       if (!response.ok) return json({ ok:false, error:'Offers unavailable' }, 502);
       return json({ ok:true, offers:data || [] });
+    }
+    if (url.pathname === '/store/storefront-offers/quote' && request.method === 'POST') {
+      const parsed = await readJsonWithLimit(request, 8 * 1024);
+      if (parsed.error) return parsed.error;
+      const body = parsed.data || {};
+      const storeId = requestStoreId(request, url, body);
+      const auth = await requireStoreUser(request, env, storeId, ['owner','admin','manager']);
+      if (auth.error) return auth.error;
+      const result = await sendQuote(env, offerDeps(env), { storeId, offerId:String(body.offerId || ''), quote:body.quote });
+      return json(result.body, result.status);
     }
     if (url.pathname === '/store/storefront-offers/decide' && request.method === 'POST') {
       const parsed = await readJsonWithLimit(request, 8 * 1024);
@@ -8695,12 +8728,23 @@ async function routeRequest(request, env, ctx) {
         if (!shippingAddress.line1 || !shippingAddress.city || !shippingAddress.state || !shippingAddress.zip) return json({ ok:false, error:'A complete shipping address is required' }, 400);
       }
 
-      const cart = await loadCartForShipping(env, storeId, body.items);
+      // QUOTE: an art request the store priced -- the customer's chosen option, nothing else in the order.
+      let quote = null;
+      if (body.quote) {
+        const q = await loadQuote(offerDeps(env), String(body.quote.id || ''), String(body.quote.token || ''));
+        if (q.error || q.row.store_id !== storeId) return json({ ok:false, error:q.error || 'Quote not found' }, 404);
+        if (q.row.status === 'paid') return json({ ok:false, error:'This quote is already paid -- thank you!' }, 409);
+        if (q.expired) return json({ ok:false, error:'This quote has expired. Contact the shop for a new one.' }, 409);
+        const option = (q.row.quote?.options || [])[Number(body.quote.option)];
+        if (!option || !Number.isInteger(Number(body.quote.option))) return json({ ok:false, error:'Pick one of the quoted choices' }, 400);
+        quote = { row:q.row, option };
+      }
+      const cart = quote ? await loadQuoteCart(env, storeId, quote.row, quote.option) : await loadCartForShipping(env, storeId, body.items);
       if (cart.error) return cart.error;
       let { lineItems, subtotalCents, totalQuantity, allRawSingles, totalWeightOz } = cart;
       // MAKE OFFER: one item at the customer's price; the card is held, not charged, until the store accepts.
       let offer = null;
-      if (body.offer) {
+      if (body.offer && !quote) {
         const offerCents = Math.round(Number(body.offer.amountCents));
         if (lineItems.length !== 1 || lineItems[0].quantity !== 1 || lineItems[0].itemId !== String(body.offer.itemId || '')) return json({ ok:false, error:'An offer is for one item at a time' }, 400);
         const shopItem = await loadShopItem(env, storeId, lineItems[0].itemId);
@@ -8721,9 +8765,9 @@ async function routeRequest(request, env, ctx) {
       const totalCents = subtotalCents + shippingFeeCents;
 
       // Guest checkout stays guest; only a signed-in shopper can spend points.
-      const redeemRequested = !offer && Math.floor(Number(body.redeemPoints) || 0) > 0;
+      const redeemRequested = !offer && !quote && Math.floor(Number(body.redeemPoints) || 0) > 0;
       const shopper = redeemRequested && request.headers.get('Authorization') ? await requireAuthenticatedUser(request, env) : null;
-      const plan = await planWebRedemption(env, supabaseAdminFetch, { storeId, userId:shopper?.user?.id || null, requested:offer ? 0 : body.redeemPoints, merchandiseCents:subtotalCents, totalCents });
+      const plan = await planWebRedemption(env, supabaseAdminFetch, { storeId, userId:shopper?.user?.id || null, requested:offer || quote ? 0 : body.redeemPoints, merchandiseCents:subtotalCents, totalCents });
       if (plan.error) return json({ ok:false, error:plan.error }, 409);
       const pointsRedeemed = plan.points;
       // What goes on the card; the sale total stays the whole order.
@@ -8765,6 +8809,7 @@ async function routeRequest(request, env, ctx) {
       try {
         const params = new URLSearchParams({ amount:String(chargeCents), currency:'usd', 'automatic_payment_methods[enabled]':'true', 'metadata[arsca_sale_id]':saleId, 'metadata[arsca_store_id]':storeId, 'metadata[source]':offer ? 'storefront_offer' : 'storefront_order', 'metadata[confirmation_number]':confirmationNumber, 'metadata[points_redeemed]':String(pointsRedeemed) });
         if (offer) params.set('capture_method', 'manual');
+        if (quote) params.set('metadata[arsca_quote_id]', quote.row.id);
         pi = await stripeApi(env, mode, 'payment_intents', { method:'POST', params, idempotencyKey:`arsca-storefront-${mode}-${saleId}` });
         await supabaseAdminFetch(env, 'pos_payments', { method:'POST', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ id:crypto.randomUUID(), sale_id:saleId, store_id:storeId, method:'Stripe Card', amount:chargeCents/100, status:pi.status, provider:'stripe', stripe_mode:mode, stripe_payment_intent_id:pi.id, currency:pi.currency, amount_cents:chargeCents, processing_fee_paid_by:'platform_account' }) });
       } catch (e) {
@@ -8777,6 +8822,7 @@ async function routeRequest(request, env, ctx) {
 
       await supabaseAdminFetch(env, 'storefront_orders', { method:'POST', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ id:crypto.randomUUID(), store_id:storeId, sale_id:saleId, confirmation_number:confirmationNumber, customer_name:customerName, customer_phone:customerPhone, customer_email:customerEmail || null, fulfillment_method:method, shipping_address:shippingAddress, shipping_fee_cents:shippingFeeCents, points_redeemed:pointsRedeemed, fulfillment_status:'pending' }) });
 
+      if (quote) await supabaseAdminFetch(env, `storefront_offers?id=eq.${encodeURIComponent(quote.row.id)}&status=eq.quoted`, { method:'PATCH', headers:{ Prefer:'return=minimal' }, body:JSON.stringify({ sale_id:saleId, updated_at:new Date().toISOString() }) }).catch(() => {});
       let offerId = null;
       if (offer) {
         const { data:offerRows } = await supabaseAdminFetch(env, 'storefront_offers', { method:'POST', headers:{ Prefer:'return=representation' }, body:JSON.stringify({ store_id:storeId, kind:'offer', item_id:offer.item.id, item_name:offer.item.name, item_image:offer.item.image || null, list_price_cents:offer.listCents, offer_cents:offer.offerCents, message:offer.message || null, customer_name:customerName, customer_email:customerEmail || null, customer_phone:customerPhone, sale_id:saleId, stripe_payment_intent_id:pi.id, stripe_mode:mode, status:'awaiting_card' }) });
@@ -8785,6 +8831,21 @@ async function routeRequest(request, env, ctx) {
       return json({ ok:true, clientSecret:pi.client_secret, publishableKey:stripeConfig(env, mode).publishableKey, confirmationNumber, amountCents:chargeCents, shippingFeeCents, pointsRedeemed, mode, ...(offer ? { offerId } : {}) });
     }
 
+    // QUOTE: the customer's private link reads the quote; after paying, the page asks to confirm it (the webhook does too).
+    if (url.pathname === '/public/storefront/quote' && ['GET','POST'].includes(request.method)) {
+      const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+      const rateError = await enforceUsageLimit(env, `storefront-quote:${ip}`, 30, 600);
+      if (rateError) return rateError;
+      const input = request.method === 'POST' ? ((await readJsonWithLimit(request, 4 * 1024)).data || {}) : { id:url.searchParams.get('q'), token:url.searchParams.get('k') };
+      const q = await loadQuote(offerDeps(env), String(input.id || ''), String(input.token || ''));
+      if (q.error) return json({ ok:false, error:q.error }, q.status);
+      if (request.method === 'POST' && q.row.status === 'quoted' && q.row.sale_id) {
+        await offerDeps(env).settle(q.row.store_id, q.row.sale_id).catch(e => console.error('Quote settle failed:', e.message));
+        const again = await loadQuote(offerDeps(env), q.row.id, String(input.token || ''));
+        if (again.row) return json({ ok:true, quote:publicQuote(again.row, again.expired) });
+      }
+      return json({ ok:true, quote:publicQuote(q.row, q.expired) });
+    }
     // MAKE OFFER: the browser reports the card was authorized (the webhook does the same).
     if (url.pathname === '/public/storefront/offer/held' && request.method === 'POST') {
       const limited = await readJsonWithLimit(request, 4 * 1024);
@@ -9696,6 +9757,11 @@ async function routeRequest(request, env, ctx) {
       return response;
     }
 
+    if (['GET','HEAD'].includes(request.method) && url.pathname === '/art-quote') {
+      const response = mtgHtmlResponse(mtgPageShell({ title:'Your art quote | The Mana Pocket', description:'Review your Shawn Warner art quote and pay securely.', canonicalPath:'/art-quote', bodyHtml:artQuotePageBody(ITEM_DETAIL_STORE_ID) }));
+      response.headers.set('X-Robots-Tag', 'noindex, nofollow'); response.headers.set('Cache-Control', 'no-store'); response.headers.set('Referrer-Policy', 'no-referrer');
+      return response;
+    }
     if (request.method === 'GET' && ['/shipping-and-returns','/shawnwarnerart'].includes(url.pathname)) {
       if(url.pathname==='/shipping-and-returns')return mtgHtmlResponse(mtgPageShell({title:'Shipping, Pickup & Returns | The Mana Pocket',description:'U.S. shipping, local pickup, comic preorders, supplier deliveries and return information from The Mana Pocket.',canonicalPath:url.pathname,bodyHtml:shippingAndReturnsBody()}));
       const inventory=await optionalCatalogInventory(signal=>fetchAllListableStorefrontItemsCached(env,ctx,signal));

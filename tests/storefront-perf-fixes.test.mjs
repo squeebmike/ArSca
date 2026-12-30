@@ -30,7 +30,7 @@ console.log('Storefront checkout batching contract checks passed');
 // what checkout actually charges ──
 const checkoutRouteSrc2 = worker.slice(worker.indexOf("url.pathname === '/public/storefront/checkout'"), worker.indexOf("url.pathname === '/public/storefront/shipping-quote'"));
 const quoteRouteSrc = worker.slice(worker.indexOf("url.pathname === '/public/storefront/shipping-quote'"), worker.indexOf("url.pathname === '/public/storefront/record-order'"));
-assert.match(checkoutRouteSrc2, /const cart = await loadCartForShipping\(env, storeId, body\.items\);/, 'checkout must use the shared cart loader');
+assert.match(checkoutRouteSrc2, /const cart = quote \? await loadQuoteCart\(env, storeId, quote\.row, quote\.option\) : await loadCartForShipping\(env, storeId, body\.items\);/, 'checkout must use the shared cart loader (a quoted art request is its own one-line order)');
 assert.match(quoteRouteSrc, /const cart = await loadCartForShipping\(env, storeId, body\.items\);/, 'the shipping-quote route must use the same shared cart loader as checkout');
 
 console.log('Shared cart loader reuse contract checks passed');

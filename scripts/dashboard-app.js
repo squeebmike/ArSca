@@ -22489,20 +22489,24 @@ async function renderStorefrontOffers(){
     offers = data.offers || [];
   } catch(e) { if(count) count.textContent = 'unavailable'; return; }
   const open = offers.filter(o => o.status === 'pending' || o.status === 'new');
+  _storefrontOffersById = new Map(offers.map(o => [o.id, o]));
   if(count) count.textContent = open.length ? open.length + ' waiting on you' : 'none waiting';
   updateOffersAlert(open.length);
   if(!list) return;
   const money = c => '$' + (Number(c || 0) / 100).toFixed(2);
-  const badge = { pending:['warn','WAITING · CARD HELD'], new:['warn','NEW REQUEST'], accepted:['good','ACCEPTED · CHARGED'], declined:['bad','DECLINED'], expired:['bad','EXPIRED'], failed:['bad','CHARGE FAILED'], closed:['good','DONE'] };
+  const badge = { pending:['warn','WAITING · CARD HELD'], new:['warn','NEW REQUEST'], quoted:['warn','QUOTE SENT · WAITING ON THEM'], paid:['good','QUOTE PAID · IN ORDERS'], accepted:['good','ACCEPTED · CHARGED'], declined:['bad','DECLINED'], expired:['bad','EXPIRED'], failed:['bad','CHARGE FAILED'], closed:['good','DONE'] };
   if(!offers.length){ list.innerHTML = '<div style="font-family:var(--font-mono);font-size:10px;color:var(--dim);padding:10px;border:1px dashed var(--border);border-radius:8px;text-align:center">No offers or requests yet</div>'; return; }
-  const sorted = [...open, ...offers.filter(o => !open.includes(o)).slice(0, 20)];
+  const quoted = offers.filter(o => o.status === 'quoted');
+  const sorted = [...open, ...quoted, ...offers.filter(o => !open.includes(o) && !quoted.includes(o)).slice(0, 20)];
   list.innerHTML = sorted.map(o => {
     const [cls, label] = badge[o.status] || ['warn', String(o.status || '').toUpperCase()];
     const img = /^https:\/\//i.test(String(o.item_image || '')) ? o.item_image : '';
     const pct = o.kind === 'offer' && o.list_price_cents ? Math.round(o.offer_cents / o.list_price_cents * 100) : 0;
     const actions = o.status === 'pending'
       ? `<button class="ra" style="background:rgba(0,255,179,.08);border-color:rgba(0,255,179,.25);color:var(--g)" onclick="decideStorefrontOffer('${o.id}','accept')">ACCEPT · CHARGE ${money(o.offer_cents)}</button><button class="ra" style="color:var(--red)" onclick="decideStorefrontOffer('${o.id}','decline')">DECLINE</button>`
-      : o.status === 'new' ? `<button class="ra" onclick="decideStorefrontOffer('${o.id}','close')">MARK DONE</button>` : '';
+      : o.status === 'new' ? `<button class="ra" style="color:var(--g)" onclick="openStorefrontQuote('${o.id}')">SEND QUOTE</button><button class="ra" onclick="decideStorefrontOffer('${o.id}','close')">MARK DONE</button>`
+      : o.status === 'quoted' ? `<button class="ra" onclick="openStorefrontQuote('${o.id}')">CHANGE QUOTE</button><button class="ra" onclick="decideStorefrontOffer('${o.id}','close')">CANCEL QUOTE</button>` : '';
+    const quoteLines = o.quote?.options?.length ? `<div style="font-family:var(--font-mono);font-size:10px;color:var(--text)">${o.quote.options.map(x => escHtml(x.label) + ' · ' + money(x.cents)).join('<br>')}${o.quote.expiresAt ? `<br><span style="color:var(--dim)">Good until ${escHtml(String(o.quote.expiresAt).slice(0, 10))}</span>` : ''}</div>` : '';
     return `<div style="display:flex;gap:10px;background:var(--surf2);border:1px solid var(--border);border-radius:8px;padding:10px">
       ${img ? `<img src="${escHtml(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:54px;height:80px;object-fit:contain;background:#000;border-radius:4px;flex:none">` : ''}
       <div style="min-width:0;flex:1;display:grid;gap:4px">
@@ -22511,9 +22515,38 @@ async function renderStorefrontOffers(){
         <div style="font-family:var(--font-mono);font-size:10px;color:var(--dim)">${escHtml(o.customer_name || '')}${o.customer_email ? ' · ' + escHtml(o.customer_email) : ''}${o.customer_phone ? ' · ' + escHtml(o.customer_phone) : ''} · ${new Date(o.created_at).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})}</div>
         ${o.message ? `<div style="font-size:11px;color:var(--text);font-style:italic">“${escHtml(o.message)}”</div>` : ''}
         ${o.store_note ? `<div style="font-family:var(--font-mono);font-size:10px;color:var(--dim)">Note: ${escHtml(o.store_note)}</div>` : ''}
+        ${quoteLines}
+        <div id="sq-${o.id}"></div>
         ${actions ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${actions}</div>` : ''}
       </div></div>`;
   }).join('');
+}
+// QUOTES (scripts/storefront-offers.mjs): price a remarque or commission request. The customer gets a private link,
+// picks one choice and pays; the paid order then shows in Storefront Orders to make and ship.
+let _storefrontOffersById = new Map();
+function openStorefrontQuote(offerId){
+  const box = document.getElementById('sq-' + offerId); if(!box) return;
+  if(box.innerHTML){ box.innerHTML = ''; return; }
+  const o = _storefrontOffersById.get(offerId) || {};
+  const opts = o.quote?.options?.length ? o.quote.options : [{ label:'', cents:0 }];
+  const row = (x, i) => `<div style="display:flex;gap:6px;margin-top:6px"><input data-sq-label="${i}" placeholder="What they get (e.g. Signed remarque, head sketch)" maxlength="80" value="${escHtml(x.label || '')}" style="flex:1;min-width:0"><input data-sq-price="${i}" type="number" min="1" step="0.01" placeholder="$" value="${x.cents ? (x.cents / 100).toFixed(2) : ''}" style="width:90px"></div>`;
+  box.innerHTML = `<div style="border:1px solid var(--border);border-radius:8px;padding:8px;margin-top:4px">
+    <div style="font-family:var(--font-mono);font-size:10px;color:var(--dim)">Up to 4 choices. They pick one and pay; shipping or pickup is added at their checkout. Good for 14 days.</div>
+    <div data-sq-rows>${[0,1,2,3].map(i => row(opts[i] || { label:'', cents:0 }, i)).join('')}</div>
+    <textarea data-sq-note maxlength="1000" rows="2" placeholder="Note to the customer (optional)" style="width:100%;box-sizing:border-box;margin-top:6px">${escHtml(o.quote?.note || '')}</textarea>
+    <button class="ra" style="margin-top:6px;color:var(--g)" onclick="sendStorefrontQuote('${offerId}')">EMAIL QUOTE TO ${escHtml(o.customer_email || 'CUSTOMER')}</button></div>`;
+}
+async function sendStorefrontQuote(offerId){
+  const box = document.getElementById('sq-' + offerId); if(!box) return;
+  const options = [0,1,2,3].map(i => ({ label:box.querySelector(`[data-sq-label="${i}"]`).value.trim(), cents:Math.round(Number(box.querySelector(`[data-sq-price="${i}"]`).value || 0) * 100) })).filter(x => x.label || x.cents);
+  const note = box.querySelector('[data-sq-note]').value;
+  try {
+    const res = await storeWorkerFetch('/store/storefront-offers/quote', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ storeId:getActiveStoreId(), offerId, quote:{ options, note } }) });
+    const data = await res.json();
+    if(!res.ok || !data.ok) throw new Error(data.error || 'Could not send the quote');
+    toast_dash('Quote emailed');
+  } catch(e) { alert(e.message); return; }
+  renderStorefrontOffers();
 }
 async function decideStorefrontOffer(offerId, action){
   let note = '';
@@ -22523,7 +22556,7 @@ async function decideStorefrontOffer(offerId, action){
     const res = await storeWorkerFetch('/store/storefront-offers/decide', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ storeId:getActiveStoreId(), offerId, action, note }) });
     const data = await res.json();
     if(!res.ok || !data.ok) throw new Error(data.error || 'Could not update the offer');
-    toast_dash(action === 'accept' ? 'Offer accepted · card charged' : action === 'decline' ? 'Offer declined · hold released' : 'Marked done');
+    toast_dash(action === 'accept' ? 'Offer accepted · card charged' : action === 'decline' ? 'Offer declined · hold released' : 'Closed');
   } catch(e) { alert(e.message); }
   renderStorefrontOffers(); renderStorefrontOrders();
 }
