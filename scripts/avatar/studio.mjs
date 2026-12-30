@@ -12,9 +12,12 @@ import { createTracker, createObjectDetector } from './tracker.mjs';
 import { encodeFrame, decodeFrame } from './wire.mjs';
 import { GestureWatcher, gestureIn } from './gestures.mjs';
 import { idlePose, evalMove, applyMove } from './moves.mjs';
-import { pickCharacter, uploadedVrmUrl, uploadVrm } from './uploads.mjs';
+import { pickCharacter, uploadedVrmUrl, uploadVrm, uploadGear } from './uploads.mjs';
+import { PropSim, PropView, measureRig } from './props.mjs';
+import { counterBooks, cleanPropsConfig, PROPS_DEFAULTS, allGear, BOOKS_PER_SEAT } from './props-config.mjs';
+import { assignHands } from './solve.mjs';
 import { prepareFrame, measureArms } from './mirror-depth.mjs';
-import { pickHeld, handsBox, HeldTracker, holdGeometry, cropToJpeg, cleanHeld, sidesCode, HeldItem, HELD_TIMING } from './held.mjs';
+import { pickHeld, handsBox, HeldTracker, holdGeometry, cropToJpeg, cleanHeld, sidesCode, HeldItem, HELD_TIMING, describeImage, bestCover } from './held.mjs';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -39,7 +42,28 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x302040, 1.6));
 const key = new THREE.DirectionalLight(0xffffff, 1.8); key.position.set(1.2, 2.5, 2.5); scene.add(key);
 const rim = new THREE.DirectionalLight(0x18ffb4, 0.9); rim.position.set(-2, 2, -1.5); scene.add(rim);
 let avatar = null;
-function setAvatar(a) { if (avatar) scene.remove(avatar.root); avatar = a; scene.add(a.root); smooth = new PoseSmoother({ rest: idlePose(a.rest) }); frame(); }
+function setAvatar(a) { if (avatar) scene.remove(avatar.root); avatar = a; scene.add(a.root); a.propsM ||= measureRig(a); smooth = new PoseSmoother({ rest: idlePose(a.rest) }); frame(); configureProps(); }
+// ── props (props.mjs): this page runs my hat, glove, mic and books from my own tracking, and sends where they are ──
+const propSpace = new THREE.Group(); scene.add(propSpace);
+const props = { sim: new PropSim(), view: new PropView(propSpace, { gearUrl: id => uploadedVrmUrl(link, id) }), hands: { left: null, right: null }, sentAt: 0 };
+// Not on a show link: the built-in cap and mic, to try it out.
+const TRY_PROPS = cleanPropsConfig({ seats: [{ hat: 'cap', glove: '', hand: 'r', mic: 'mic' }, {}] }, PROPS_DEFAULTS, []);
+function propsFor() {
+  if (!lastAv) return { cfg: TRY_PROPS, i: 0, gear: [] };
+  const i = lastAv.seats.findIndex(x => x.seat === seat);
+  return { cfg: i < 0 ? null : lastAv.props, i: Math.max(0, i), gear: lastAv.gear };
+}
+// The show's books, boiled down for recognising one in my hands (held.mjs describeImage).
+function loadCoverDescs(books = []) {
+  const key = books.map(b => b.img).join('|'); if (key === held.coverKey) return; held.coverKey = key; held.covers = [];
+  books.forEach((b, i) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { try { if (held.coverKey === key) held.covers.push({ i, d: describeImage(im) }); } catch { /* not readable */ } }; im.src = b.img; });
+}
+function configureProps() {
+  const { cfg, i, gear } = propsFor(), m = avatar?.propsM || null;
+  loadCoverDescs(cfg?.books || []);
+  props.view.setup(cfg, i, gear, m);
+  if (m) props.sim.configure(cfg?.on ? cfg.seats?.[i] : null, cfg?.on ? counterBooks(cfg, i) : [], m);
+}
 function frame() {
   if (!avatar) return;
   const keep = avatar.root.position.clone(); avatar.root.position.set(0, 0, 0);
@@ -69,7 +93,7 @@ let rawPose = null; // the latest tracked body points, for calibration
 // motion can be tuned on real movement. replay() plays one back through this page.
 const rec = { on: false, until: 0, frames: [], start: 0 };
 // What I'm holding (held.mjs): the detector loads the first time it's needed.
-const held = { detector: null, loading: null, tracker: new HeldTracker(), lastDetect: 0, lastImg: 0, was: false, label: '', canvas: null, item: null };
+const held = { detector: null, loading: null, tracker: new HeldTracker(), lastDetect: 0, lastImg: 0, was: false, label: '', canvas: null, item: null, covers: [], coverKey: '', cover: null };
 const poseFilter = new LandmarkFilter({ minCutoff: 1.0, beta: 1.5 }), imageFilter = new LandmarkFilter({ minCutoff: 1.0, beta: 1.5 });
 let smooth = new PoseSmoother(), move = null;
 const exprSmooth = new ExpressionSmoother();
@@ -117,6 +141,7 @@ function loop() {
       latest = { ...solve(m, avatar.rest, cal, { swapEyes: $('swap-eyes')?.checked }), captured, hands: r.hands, poseImage: r.pose?.image || null, faceImage: r.face?.image || null };
       stats.ms = r.ms; stats.trackFrames++;
       share(m, t);
+      { const a = assignHands(m.hands || [], m.pose?.image || null); props.hands = { left: a.left?.world || null, right: a.right?.world || null }; }
       if ($('held')?.checked !== false && !replaying) heldTick(r, m, t); else if (held.was) { held.was = false; sendHeld(null); }
       // Whole body: the rest position is where your head was at calibration (or when tracking first saw you).
       if (!cal.pos && m.face?.matrix) { cal.pos = [12, 13, 14].map(i => m.face.matrix[i]); store.set('cal', { ...cal, head: cal.head ? cal.head.toArray() : null }); }
@@ -142,7 +167,16 @@ function render(now) {
     avatar.update(dt);
     const root = latest?.root;
     avatar.root.position.lerp(rootTarget.set(root?.x || 0, root?.y || 0, root?.z || 0), 0.2);
-    held.item ||= new HeldItem(scene);
+    if (avatar.propsM) {
+      props.sim.step(avatar, props.hands, dt, now, id => props.view.boxOf(id));
+      const d = props.sim.wire(now);
+      props.view.draw(avatar, d.p, false);
+      if (now - props.sentAt >= 50 && d.p.length) {
+        props.sentAt = now; local?.postMessage({ type: 'props', seat, d });
+        if (link.on) try { link.ws.send(JSON.stringify({ type: 'props', d })); } catch { /* reconnects */ }
+      }
+    }
+    if (!held.item) { held.item = new HeldItem(scene); held.item.coverOf = i => (propsFor().cfg?.books || [])[i]?.img || null; }
     held.item.update(avatar, now, $('held')?.checked !== false);
   }
   renderer.render(scene, camera);
@@ -209,7 +243,7 @@ function linkConnect() {
 // Wear the character picked for this seat (here or in the dashboard), unless one was loaded here by hand.
 let lastAv = null;
 function follow(av) {
-  lastAv = av; paintStage();
+  lastAv = av; paintStage(); configureProps();
   const mine = av?.seats?.find(x => x.seat === seat), c = mine && pickCharacter(mine.character, av.characters);
   if (!c || manual || wearing === c.id) return;
   wearing = c.id;
@@ -240,6 +274,92 @@ function paintStage() {
     put('st-char' + i, el => { el.replaceChildren(...opts.map(o => o.cloneNode(true))); el.value = s.character; });
     put('st-name' + i, el => { el.value = s.name; });
   }
+  paintProps();
+}
+// ── props: what each host has, models from Codex, and the books on the counters ──
+const KIND_LABEL = { hat: 'Hat', glove: 'Glove', mic: 'Mic' };
+function paintProps() {
+  if (!lastAv || !$('pr-on')) return;
+  const pr = { ...PROPS_DEFAULTS, ...(lastAv.props || {}) }, gear = allGear(lastAv.gear || []), busy = document.activeElement;
+  const put = (id, fn) => { const el = $(id); if (el && el !== busy) fn(el); };
+  put('pr-on', el => { el.checked = pr.on !== false; });
+  put('pr-counter', el => { el.checked = pr.counter !== false; });
+  for (const i of [0, 1]) {
+    const s = pr.seats[i] || {}, who = lastAv.seats[i];
+    $('pr-host' + i).textContent = (who?.name || 'Host ' + (i + 1)) + (who?.seat === seat ? ' (you)' : '');
+    for (const k of ['hat', 'glove', 'mic']) put('pr-' + k + i, el => {
+      el.replaceChildren(new Option('None', ''), ...gear.filter(g => g.kind === k).map(g => new Option(g.name, g.id)));
+      el.value = s[k] || '';
+    });
+    put('pr-hand' + i, el => { el.value = s.hand === 'l' ? 'l' : 'r'; });
+  }
+  paintBooks();
+}
+function saveProps(extra = {}) {
+  if (!lastAv) return;
+  const next = { on: $('pr-on').checked, counter: $('pr-counter').checked,
+    seats: [0, 1].map(i => ({ hat: $('pr-hat' + i).value, glove: $('pr-glove' + i).value, hand: $('pr-hand' + i).value, mic: $('pr-mic' + i).value })), ...extra };
+  if (control({ action: 'settings', avatar: { props: next } })) status('Props saved to the show.');
+}
+// This week's FOC books (the store's public preorder list), to put on the counters.
+let bookList = [];
+function bookState() { return (lastAv?.props?.books || []).map(b => ({ ...b })); }
+function paintBooks() {
+  const grid = $('bk-grid'); if (!grid) return;
+  const on = bookState(), seen = new Set(on.map(b => b.img));
+  const all = [...on, ...bookList.filter(b => !seen.has(b.img))];
+  grid.replaceChildren(...all.map(b => {
+    const d = document.createElement('button'); d.type = 'button'; d.className = 'bk' + (b.seat === 0 ? ' s0' : b.seat === 1 ? ' s1' : '');
+    const img = document.createElement('img'); img.src = b.img; img.loading = 'lazy'; img.alt = b.label || 'cover'; d.append(img);
+    if (b.ratio) { const r = document.createElement('i'); r.textContent = '1:' + b.ratio; d.append(r); }
+    if (b.seat === 0 || b.seat === 1) { const t = document.createElement('b'); t.textContent = 'H' + (b.seat + 1); d.append(t); }
+    d.title = b.label || '';
+    d.onclick = () => cycleBook(b);
+    return d;
+  }));
+}
+function cycleBook(b) {
+  const list = bookState(), at = list.findIndex(x => x.img === b.img);
+  const cur = at >= 0 ? list[at].seat : null, count = s => list.filter(x => x.seat === s && x.img !== b.img).length;
+  // Off -> host 1's counter -> host 2's counter -> off (skipping a full counter).
+  let next = cur === null ? 0 : cur === 0 ? 1 : null;
+  if (next === 0 && count(0) >= BOOKS_PER_SEAT) next = 1;
+  if (next === 1 && count(1) >= BOOKS_PER_SEAT) next = null;
+  const entry = { img: b.img, label: b.label, ratio: b.ratio || 0, seat: next };
+  if (at >= 0) { if (next === null) list.splice(at, 1); else list[at] = entry; } else if (next !== null) list.push(entry);
+  saveProps({ books: list.slice(-24) });
+}
+async function loadBooks() {
+  if (!link.worker || !link.store) { status('Open this page from your avatar link to load the show\'s books.', true); return; }
+  const u = new URL('/public/preorders', link.worker); u.searchParams.set('store_id', link.store);
+  status('Loading this week\'s FOC books…');
+  try {
+    const d = await (await fetch(u)).json();
+    bookList = (d.families || []).flatMap(f => (f.variants || []).map(v => ({ img: v.coverImageUrl, label: (f.title || '') + (v.variantLabel ? ' · ' + v.variantLabel : ''), ratio: v.ratioThreshold > 1 ? v.ratioThreshold : 0, seat: null })))
+      .filter(b => /^https:\/\//.test(b.img || ''));
+    status(bookList.length + ' covers. Tap one to put it on a counter.');
+    paintBooks();
+  } catch (e) { status('Could not load the books: ' + e.message, true); }
+}
+function bindProps() {
+  if (!$('pr-on')) return;
+  for (const id of ['pr-on', 'pr-counter', 'pr-hat0', 'pr-glove0', 'pr-hand0', 'pr-mic0', 'pr-hat1', 'pr-glove1', 'pr-hand1', 'pr-mic1']) $(id).addEventListener('change', () => saveProps());
+  $('pr-reset').onclick = () => { const { cfg, i } = propsFor(); props.sim.reset(cfg?.on ? cfg.seats?.[i] : null); status('Your props are back where they start.'); };
+  $('bk-load').onclick = loadBooks;
+  let picked = null;
+  $('gear-file').addEventListener('change', e => { picked = e.target.files?.[0] || null; });
+  $('gear-up').onclick = async () => {
+    if (!picked) { status('Pick a .glb file first.', true); return; }
+    if (!link.token) { status('Open this page from your avatar link to upload.', true); return; }
+    if (picked.size > 20 * 1024 * 1024) { status('That model is over 20 MB.', true); return; }
+    const kind = $('gear-kind').value, name = picked.name.replace(/\.[^.]+$/, '');
+    $('gear-up').disabled = true; status('Uploading ' + picked.name + '…');
+    try {
+      const d = await uploadGear(link, picked, name, kind); follow(d.avatar);
+      status(name + ' is in the ' + KIND_LABEL[kind].toLowerCase() + ' list. Pick it for a host above.');
+    } catch (e) { status('Upload failed: ' + e.message, true); }
+    finally { $('gear-up').disabled = false; }
+  };
 }
 function saveStage() {
   if (!lastAv) return;
@@ -250,6 +370,7 @@ function saveStage() {
 }
 function bindStage() {
   const box = $('stagebox'); if (!box) return;
+  bindProps();
   for (const id of ['st-on', 'st-tags', 'st-sfx', 'st-gestures', 'st-layout', 'st-size', 'st-lift', 'st-face', 'st-name0', 'st-name1']) $(id).addEventListener('change', saveStage);
   // Picking my own character here means I want to wear it, not whatever file I loaded by hand.
   for (const i of [0, 1]) $('st-char' + i).addEventListener('change', () => { if (lastAv?.seats[i]?.seat === seat) { manual = false; wearing = ''; } saveStage(); });
@@ -278,9 +399,14 @@ function heldTick(r, m, t) {
   const aspect = video.videoWidth / video.videoHeight;
   const cur = held.tracker.update(pickHeld(held.detector.detect(video, t), r.hands) || handsBox(r.hands, r.pose?.image || null, aspect), t);
   const geo = cur ? holdGeometry(cur.box, m, { mirror: $('mirror')?.checked !== false, aspect }) : null;
-  if (!geo) { if (held.was) { held.was = false; held.label = ''; sendHeld(null); } return; }
+  if (!geo) { held.cover = null; if (held.was) { held.was = false; held.label = ''; sendHeld(null); } return; }
   const d = { r: geo.rel, s: sidesCode(geo.sides) };
-  if (t - held.lastImg >= HELD_TIMING.imageEveryMs || !held.was) { held.canvas ||= document.createElement('canvas'); d.img = cropToJpeg(video, cur.box, held.canvas); held.lastImg = t; }
+  if (t - held.lastImg >= HELD_TIMING.imageEveryMs || !held.was) {
+    held.canvas ||= document.createElement('canvas'); d.img = cropToJpeg(video, cur.box, held.canvas); held.lastImg = t;
+    // One of the show's books? Then the stage draws its real cover.
+    if (d.img && held.covers.length) { held.cover = bestCover(describeImage(held.canvas), held.covers); }
+  }
+  if (held.cover != null) d.c = held.cover;
   held.was = true; held.label = cur.label;
   sendHeld(d);
 }

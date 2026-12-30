@@ -11,6 +11,7 @@ import { weekKey, ensureWeek, addMana, addTap, adjustDungeon, bossOf, shedFor, c
 import { chanceWordIn } from './live-studio-model.mjs';
 import { bossById } from './live-studio-bosses.mjs';
 import { AVATAR_DEFAULTS, AVATAR_MOVES, validateAvatar, selectOpen, selectMove, selectLock, selectLive, gestureMove, seatIndex, publicAvatar, cleanSeat, cleanHeld, addUpload, allCharacters } from './avatar/avatar-room.mjs';
+import { addGear, cleanPropsWire } from './avatar/props-config.mjs';
 // 3D AVATARS (store, 2026-12-26: "Build 1 2 and 3"): each host's tracking page (a "seat") streams its motion here and
 // the room passes it on to the avatar stage in OBS -- motion only (about 2 KB a frame), never video. Seats and the stage
 // sign in with the AVATAR link, kept apart from the overlay link because a seat can move the avatars on the show.
@@ -81,7 +82,7 @@ export class ManaLiveStudio extends DurableObject {
   publicState(state = this.read()) {
     return { settings:state.settings, revision:state.revision, effect:state.effect, stats:this.publicStats(state), stage:state.stage, pics:state.pics || [], fisterFace:state.fisterFace || '', machine:this.pubMachine(state), flip:state.flip || null, avatar:this.pubAvatar(state), serverNow:Date.now() };
   }
-  pubAvatar(s) { return publicAvatar(s.avatar, selectLive(s.avatarSelect, Date.now()), s.avatarTokenHash && s.avatarTokenExpires > Date.now(), s.avatarUploads); }
+  pubAvatar(s) { return publicAvatar(s.avatar, selectLive(s.avatarSelect, Date.now()), s.avatarTokenHash && s.avatarTokenExpires > Date.now(), s.avatarUploads, s.avatarGear); }
   // Avatar Studio's own calls (uploading a .vrm, fetching one) carry the avatar link instead of a dashboard login.
   async checkAvatarToken(token) {
     if (typeof token !== 'string' || token.length !== 72) return false;
@@ -89,6 +90,16 @@ export class ManaLiveStudio extends DurableObject {
     return !!s.avatarTokenHash && s.avatarTokenExpires > Date.now() && (await digestToken(token)) === s.avatarTokenHash;
   }
   hasAvatarUpload(id) { return (this.read().avatarUploads || []).some(c => c.id === id); }
+  hasAvatarGear(id) { return (this.read().avatarGear || []).some(c => c.id === id); }
+  // A hat, glove or mic model uploaded from Avatar Studio (already in R2): it joins the props list.
+  addAvatarGear({ id, name, kind }) {
+    const s = this.read(), now = Date.now();
+    const r = addGear(s.avatarGear, { id, name, kind }, s.avatar.props);
+    s.avatarGear = r.gear; this.write(s);
+    const avatar = this.pubAvatar(s);
+    this.broadcast({ type: 'avatar', avatar, serverNow: now });
+    return { avatar, dropped: r.dropped };
+  }
   // A host's uploaded .vrm (already in R2): it joins the character list and that host wears it.
   addAvatarUpload({ id, name, seat }) {
     const s = this.read(), now = Date.now();
@@ -119,7 +130,7 @@ export class ManaLiveStudio extends DurableObject {
       return { move, slot };
     }
     const list = allCharacters(s.avatarUploads);
-    if (a === 'settings') s.avatar = validateAvatar(body.avatar, s.avatar, s.avatarUploads);
+    if (a === 'settings') s.avatar = validateAvatar(body.avatar, s.avatar, s.avatarUploads, s.avatarGear);
     else if (a === 'select-open') s.avatarSelect = selectOpen(s.avatar, now, list);
     else if (a === 'select-move') s.avatarSelect = selectMove(s.avatarSelect, Number(body.player), Number(body.dir), list);
     else if (a === 'select-lock') { const r = selectLock(s.avatarSelect, Number(body.player), s.avatar, now, list); s.avatarSelect = r.sel; s.avatar = r.avatar; }
@@ -140,6 +151,14 @@ export class ManaLiveStudio extends DurableObject {
     if (m?.type === 'held') {
       this.heldAt ||= {}; if (now - (this.heldAt[a.seat] || 0) < 150) return; this.heldAt[a.seat] = now;
       const d = cleanHeld(m.d), out = JSON.stringify({ type: 'held', seat: a.seat, d });
+      for (const w of this.ctx.getWebSockets()) { const b = w.deserializeAttachment(); if (b?.authenticated && b.role === 'stage' && b.expires > now) try { w.send(out); } catch { w.close(1011, 'Reconnect'); } }
+      return;
+    }
+    // Where this host's hat, glove, mic and books are (avatar/props.mjs), ~20 a second.
+    if (m?.type === 'props') {
+      this.propsAt ||= {}; if (now - (this.propsAt[a.seat] || 0) < 40) return; this.propsAt[a.seat] = now;
+      const d = cleanPropsWire(m.d); if (!d) return;
+      const out = JSON.stringify({ type: 'props', seat: a.seat, d });
       for (const w of this.ctx.getWebSockets()) { const b = w.deserializeAttachment(); if (b?.authenticated && b.role === 'stage' && b.expires > now) try { w.send(out); } catch { w.close(1011, 'Reconnect'); } }
       return;
     }
