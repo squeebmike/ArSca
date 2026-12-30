@@ -345,3 +345,13 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   assert(t.s.players[0].field.some(f=>f.name==='Bear'),'Harabaz 2 + Weaver 2 pay for {1}{G}{G}');
   console.log('Prevention wordings; X mana of one color');
 }
+// ── Batch 23: "you may reveal a Dragon card from your hand" reads as behold a Dragon ──
+for(const boosted of [false,true]){
+  const roar=card('Draconic Roar','Instant','As an additional cost to cast this spell, you may reveal a Dragon card from your hand.\nDraconic Roar deals 3 damage to target creature. If you revealed a Dragon card or controlled a Dragon as you cast this spell, Draconic Roar deals 3 damage to that creature\'s controller.',{mana_cost:'{1}{R}',cmc:2});auto(roar);
+  const {s,put,resolve}=table();put(0,card('Mountain','Basic Land — Mountain','({T}: Add {R}.)'));put(0,card('Mountain','Basic Land — Mountain','({T}: Add {R}.)'));
+  const dragon=put(0,card('Shivan Dragon','Creature — Dragon','Flying',{power:'5',toughness:'5',mana_cost:'{4}{R}{R}',cmc:6}),'hand');
+  const bear=put(1,card('Bear','Creature — Bear','',{power:'2',toughness:'2'}));const r=put(0,roar,'hand');
+  E.cast(s,0,r.id,bear.id,null,boosted?{behold:dragon.id}:{});resolve();
+  assert(!s.players[1].field.some(f=>f.id===bear.id));assert.equal(s.players[1].life,boosted?17:20);
+}
+console.log('Reveal a Dragon = behold');

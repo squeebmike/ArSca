@@ -7426,6 +7426,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Commander batch 20: "Whenever CARDNAME deals combat damage to a player, you may sacrifice it. If you do, ..." -- "it" is CARDNAME.
   text=text.replace(/^((?:When|Whenever) CARDNAME (?:attacks|blocks|becomes blocked|attacks and isn['’]t blocked|deals combat damage to a player|deals combat damage to an opponent|enters)(?: or blocks)?, you may sacrifice )it(\. If you do, )/gm,'$1CARDNAME$2');
   text=text.replace(/^((?:[A-Z][a-z]+(?: [a-z]+)? — )?(?:When|Whenever) CARDNAME (?:attacks|blocks|becomes blocked|attacks and isn['’]t blocked|deals combat damage to a player|enters)(?: or blocks)?, you may pay [^.]+\. If you do, )it (gets|gains|deals|becomes|explores|fights)\b/gm,'$1CARDNAME $2');
+  // Commander batch 23: the Dragons of Tarkir reveal-a-Dragon cost reads as "behold a Dragon" (Silumgar's Scorn, Draconic Roar, Foul-Tongue Invocation).
+  if(/^As an additional cost to cast CARDNAME, you may reveal a Dragon card from your hand(?: or choose a Dragon you control)?\.$/m.test(text))
+   text=text.replace(/^As an additional cost to cast CARDNAME, you may reveal a Dragon card from your hand(?: or choose a Dragon you control)?\./m,'As an additional cost to cast CARDNAME, you may behold a Dragon.')
+    .replace(/\bIf you revealed a Dragon card or (?:controlled|chose) a Dragon as you cast CARDNAME, /g,'If a Dragon was beheld, ');
   // Commander batch 9 (2026-12-30): an ability CARDNAME has only while a condition holds (Threshold creatures and kin):
   //   'As long as COND, CARDNAME [gets +N/+N and] has "ABILITY".' -> the stat line, plus ABILITY gated on COND
   //   (an activated ability gets "Activate only if COND."; a "When CARDNAME enters" / "At the beginning of" trigger gets "if COND,").
@@ -9964,6 +9968,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     const r=effects(behold[1]),bonus=effects(behold[2]),counter=/^counter that spell unless its controller pays \{(\d+)\} instead\.$/i.exec(behold[2]);
     if(r&&bonus&&!bonus.target)return {kind:'spell',instant:/\bInstant\b/.test(type),kw:kwU,...r,beheldEffects:[...r.effects,...bonus.effects]};
     if(r&&counter&&r.effects.length===1&&r.effects[0].t==='counter')return {kind:'spell',instant:/\bInstant\b/.test(type),kw:kwU,...r,beheldEffects:[{...r.effects[0],unless:Number(counter[1])}]};
+    if(r&&/^counter that spell instead\.$/i.test(behold[2])&&r.effects.length===1&&r.effects[0].t==='counter'&&r.effects[0].unless){const hard={...r.effects[0]};delete hard.unless;return {kind:'spell',instant:/\bInstant\b/.test(type),kw:kwU,...r,beheldEffects:[hard]};}// Silumgar's Scorn (Commander batch 23)
    }
    // The Last Ronin's Technique: sneak makes the created tokens enter tapped and attacking (2026-12-23).
    const sneakTok=/^(Create [^.]+ tokens?)\. If (?:CARDNAME['’]s|this spell['’]s) sneak cost was paid, (?:they|it) enters? tapped and attacking\.$/.exec(all2);
