@@ -250,3 +250,19 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   assert.notEqual(t.s.pending?.mode,'payOffer','not from the hand');
   console.log('Graveyard triggers: Spit Flame');
 }
+// ── Batch 16: upkeep triggers from the graveyard; "When it dies, you may pay ... return it to the battlefield" ──
+{
+  const pyre=card('Pyre Zombie','Creature — Zombie','At the beginning of your upkeep, if this card is in your graveyard, you may pay {1}{B}{B}. If you do, return it to your hand.\n{1}{R}{R}, Sacrifice Pyre Zombie: Pyre Zombie deals 2 damage to any target.',{power:'2',toughness:'1'});auto(pyre);
+  const {s,put}=table();const z=put(0,pyre,'graveyard');for(let i=0;i<3;i++)put(0,card('Swamp','Basic Land — Swamp','({T}: Add {B}.)'));
+  s.active=s.priority=1;s.phase='end';s.passes=0;
+  for(let k=0;k<40&&!s.pending&&!(s.active===0&&s.phase==='main1');k++)E.pass(s,s.priority);
+  assert.equal(s.pending?.mode,'payOffer','upkeep trigger from the graveyard');E.lookDone(s,0,['pay']);
+  for(let k=0;k<10&&s.stack.length;k++)E.pass(s,s.priority);
+  assert(s.players[0].hand.includes(z),'Pyre Zombie back in hand');
+  const dead=card('Tenacious Dead','Creature — Skeleton Warrior','When Tenacious Dead dies, you may pay {1}{B}. If you do, return it to the battlefield tapped under its owner\'s control.',{power:'1',toughness:'1'});auto(dead);
+  const t=table();const d=t.put(0,dead);t.put(0,card('Swamp','Basic Land — Swamp','({T}: Add {B}.)'));t.put(0,card('Swamp','Basic Land — Swamp','({T}: Add {B}.)'));
+  const shock=t.put(1,card('Shock','Instant','Shock deals 2 damage to any target.'),'hand');t.s.priority=1;E.cast(t.s,1,shock.id,d.id);t.resolve();
+  assert.equal(t.s.pending?.mode,'payOffer');E.lookDone(t.s,0,['pay']);t.resolve();
+  const back=t.s.players[0].field.find(f=>f.name==='Tenacious Dead');assert(back&&back.tapped,'back tapped');
+  console.log('Graveyard upkeep; pay to return on death');
+}

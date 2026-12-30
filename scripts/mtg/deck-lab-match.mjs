@@ -8196,6 +8196,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
     const r=effects(mm[1].replace(/^attach it to /i,'Attach CARDNAME to '));if(r){extra.graveCastArrival={...r,text:l};return false;}
    }
    // (bot 2) Galian Beast: "When CARDNAME dies, return it to the battlefield tapped (front face up)."
+   // Commander batch 16: "When CARDNAME dies, [you may pay {1}{B}. If you do, ]return it to the battlefield [tapped] under its owner's control."
+   if(mm=/^When CARDNAME dies, (?:you may pay ((?:\{[0-9WUBRGC]\})+)\. If you do, )?return it to the battlefield( tapped)?( transformed)? under its owner['’]s control\.$/.exec(l)){extra.selfDeathReturn={tapped:!!mm[2],...(mm[3]?{face:1}:{}),...(mm[1]?{pay:mm[1]}:{}),text:l};return false;}
    if(/^When CARDNAME dies, return it to the battlefield tapped\s*(?:\(front face up\))?\s*\.$/.test(l)){extra.selfDeathReturn={tapped:true,face:0,text:l};return false;}
    // CLONES (2026-12-24): Naga Fleshcrafter, Omni-Changeling, Waxen Shapethief, Visage Bandit, Dominion Saboteur. "You may have
    // CARDNAME enter as a copy of ..." The copied permanent is chosen automatically (the best one by power, toughness and mana value);
@@ -8966,6 +8968,12 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^As an additional cost to cast CARDNAME, choose a creature you control (?:or a warped creature card you own in exile|or reveal a creature card from your hand)\.$/.test(l)&&/deals damage equal to the power of/.test(text))return false;
    // Officious Interrogation (2026-12-24): one target is chosen, so the extra cost never applies.
    if(/^CARDNAME costs \{W\}\{U\} more to cast for each target beyond the first\.$/.test(l)&&/Choose any number of target players\. Investigate X times/.test(text))return false;
+   // Commander batch 16: "At the beginning of your upkeep, if this card is in your graveyard, you may pay ... If you do, return it to your hand." (Pyre Zombie, Ghastly Remains, Master of Death, Gigapede)
+   if(mm=/^At the beginning of your upkeep, if (?:this card|CARDNAME) is in your graveyard, (.+)$/.exec(l)){
+    const body=mm[1].replace(/\breturn (?:it|this card|CARDNAME)(?: from your graveyard)? to your hand\b/,'return this card from your graveyard to your hand').replace(/\breturn (?:it|this card|CARDNAME)(?: from your graveyard)? to the battlefield\b/,'return this card from your graveyard to the battlefield');
+    const r=effects(body[0].toUpperCase()+body.slice(1));
+    if(r&&r.kind!=='manual'&&r.effects?.length){extra.ownUpkeepGrave={...r,text:l};return false;}
+   }
    // Killian's Confidence (2026-12-24): a trigger that works from the graveyard.
    if(mm=/^Whenever one or more creatures you control deal combat damage to a player, (you may pay .+?\. If you do, return this card from your graveyard to your hand\.)$/i.exec(l)){
     const r=effects(mm[1]);
@@ -12991,7 +12999,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    const owner=c.owner??ctl;
    if(s.players[owner].graveyard.includes(c)){
     const counters=deathReturn.delayedCounter?{[deathReturn.delayedCounter]:lastCounters[deathReturn.delayedCounter]-1}:deathReturn.counters;
-    queueRulesTrigger(s,ctl,c,{text:deathReturn.text,effects:[{...deathReturn,counters,t:'returnFromDeath',id:c.id,owner,entry:c.graveEntry}]});
+    const back={...deathReturn,counters,t:'returnFromDeath',id:c.id,owner,entry:c.graveEntry};delete back.pay;
+    queueRulesTrigger(s,ctl,c,{text:deathReturn.text,effects:[deathReturn.pay?{t:'payOffer',cost:deathReturn.pay,life:0,label:'Pay '+deathReturn.pay,reflexive:false,reward:{effects:[back],target:null,text:'Return it to the battlefield.'}}:back]});
    }
   }
   if(zone==='graveyard'&&damageReceived>0&&profile.damageDeathTokens)
@@ -19286,6 +19295,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='discardId'){if(s.players[p].hand.some(c=>c.id===e.id))doDiscard(s,p,[e.id]);continue;}
+   if(e.t==='stillInGraveyard'){if(!s.players.some(y=>y.graveyard.some(g=>g.id===e.id&&g.graveEntry===e.entry)))return;continue;}// intervening "if this card is in your graveyard"
    if(e.t==='chosenSourceShield'){// Commander batch 12: choose the source now, among objects that exist
     const rest=list.slice(i+1),fits=c=>!e.kind?true:e.kind==='artifact'?/\bArtifact\b/.test(c.type_line||''):colorsOf(c).includes(COLOR_OF[e.kind]);
     const pool=[...s.players.flatMap((x,q)=>x.field.map(c=>({c,q}))),...s.stack.filter(it=>it.card&&!it.ability).map(it=>({c:it.card,q:it.controller}))].filter(({c})=>fits(c));
@@ -22629,6 +22639,8 @@ s.thatPlayer=dp;if(s.result)break;
    for(const d of due)if(!s.players[d.p].eliminated)queueRulesTrigger(s,d.p,d.source,{text:d.text,effects:d.effects});}
   if(s.phase==='upkeep'&&s.delayedUpkeep?.length){const due=s.delayedUpkeep.filter(d=>d.turn<s.turn);s.delayedUpkeep=s.delayedUpkeep.filter(d=>d.turn>=s.turn);
    for(const d of due)if(!s.players[d.p].eliminated)queueRulesTrigger(s,d.p,d.source,{text:d.text,effects:d.effects});}
+  // Commander batch 16: the active player's "At the beginning of your upkeep, if this card is in your graveyard" cards.
+  if(s.phase==='upkeep'&&!s.players[s.active].eliminated)for(const c of s.players[s.active].graveyard.slice()){const r=support(c).ownUpkeepGrave;if(r)queueRulesTrigger(s,s.active,c,{...r,effects:[{t:'stillInGraveyard',id:c.id,entry:c.graveEntry},...r.effects]});}
   // Command the Stage (2026-12-24).
   if(s.phase==='upkeep')for(const [seat,x] of s.players.entries())if(!x.eliminated&&s.players.some(o=>o!==x&&o.noncombatHurtTurn===s.turn-1))
    for(const c of x.graveyard.slice()){const r=support(c).upkeepGrave;if(r)queueRulesTrigger(s,seat,c,r);}
