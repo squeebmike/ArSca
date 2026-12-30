@@ -13,7 +13,7 @@ import { encodeFrame, decodeFrame } from './wire.mjs';
 import { GestureWatcher, gestureIn } from './gestures.mjs';
 import { idlePose, evalMove, applyMove } from './moves.mjs';
 import { characterById } from './characters.mjs';
-import { prepareFrame } from './mirror-depth.mjs';
+import { prepareFrame, measureArms } from './mirror-depth.mjs';
 import { pickHeld, handsBox, HeldTracker, holdGeometry, cropToJpeg, cleanHeld, sidesCode, HeldItem, HELD_TIMING } from './held.mjs';
 
 const $ = id => document.getElementById(id);
@@ -63,7 +63,11 @@ function background() {
 
 // ── tracking state ──
 let tracker = null, video = null, latest = null, rawFace = null, cal = loadCal();
-const depthState = {}; // learned arm lengths for arm depth (mirror-depth.mjs)
+const depthState = { arms: cal.arms || null }; // measured arm lengths + smoothing for arm depth (mirror-depth.mjs)
+let rawPose = null; // the latest tracked body points, for calibration
+// Record 10 seconds (store, 2026-12-30): the tracked points only -- never video -- saved to a file to send in, so the
+// motion can be tuned on real movement. replay() plays one back through this page.
+const rec = { on: false, until: 0, frames: [], start: 0 };
 // What I'm holding (held.mjs): the detector loads the first time it's needed.
 const held = { detector: null, loading: null, tracker: new HeldTracker(), lastDetect: 0, lastImg: 0, was: false, label: '', canvas: null, item: null };
 const poseFilter = new LandmarkFilter({ minCutoff: 1.0, beta: 1.5 }), imageFilter = new LandmarkFilter({ minCutoff: 1.0, beta: 1.5 });
@@ -103,15 +107,17 @@ function loop() {
     if (!video?.srcObject) return;
     const captured = meta?.captureTime || now, t = performance.now();
     try {
-      const r = tracker.detect(video, t);
-      if (r.pose) r.pose = { world: poseFilter.filter(r.pose.world, t), image: imageFilter.filter(r.pose.image, t) };
+      const r = replaying ? replayFrame(t) : tracker.detect(video, t);
+      if (r.pose && !replaying) r.pose = { world: poseFilter.filter(r.pose.world, t), image: imageFilter.filter(r.pose.image, t) };
+      if (rec.on) recordFrame(r, t);
+      rawPose = r.pose?.world || null;
       // Mirror me / arm depth: applied once here, so this page and the stage see the same motion.
       const m = prepareFrame(r, { mirror: $('mirror')?.checked !== false, depth: $('depth')?.checked !== false, state: depthState });
       rawFace = m.face;
       latest = { ...solve(m, avatar.rest, cal, { swapEyes: $('swap-eyes')?.checked }), captured, hands: r.hands, poseImage: r.pose?.image || null, faceImage: r.face?.image || null };
       stats.ms = r.ms; stats.trackFrames++;
       share(m, t);
-      if ($('held')?.checked !== false) heldTick(r, m, t); else if (held.was) { held.was = false; sendHeld(null); }
+      if ($('held')?.checked !== false && !replaying) heldTick(r, m, t); else if (held.was) { held.was = false; sendHeld(null); }
       // Whole body: the rest position is where your head was at calibration (or when tracking first saw you).
       if (!cal.pos && m.face?.matrix) { cal.pos = [12, 13, 14].map(i => m.face.matrix[i]); store.set('cal', { ...cal, head: cal.head ? cal.head.toArray() : null }); }
     } catch (e) { console.warn('tracking frame failed', e); }
@@ -228,21 +234,78 @@ function sendHeld(d) {
   if (link.on) try { link.ws.send(JSON.stringify({ type: 'held', d })); } catch { /* reconnects */ }
 }
 
+// ── record 10 seconds / play a recording back ──
+const round = (x, k = 1e4) => Math.round(x * k) / k;
+const pts = (list, keep = []) => list?.map(p => { const o = { x: round(p.x), y: round(p.y), z: round(p.z ?? 0) }; for (const k of keep) if (p[k] != null) o[k] = round(p[k], 100); return o; }) || null;
+function recordFrame(r, t) {
+  if (t > rec.until) return finishRecording();
+  rec.frames.push({
+    t: Math.round(t - rec.start),
+    face: r.face ? { matrix: Array.from(r.face.matrix || [], x => round(x)), blendshapes: Object.fromEntries(Object.entries(r.face.blendshapes || {}).filter(([, v]) => v > 0.01).map(([k, v]) => [k, round(v, 1000)])) } : null,
+    pose: r.pose ? { world: pts(r.pose.world, ['visibility']), image: pts(r.pose.image, ['visibility']) } : null,
+    hands: (r.hands || []).map(h => ({ label: h.label, world: pts(h.world), image: pts(h.image) })),
+  });
+}
+function startRecording() {
+  if (!tracker) return status('Start the camera first.', true);
+  Object.assign(rec, { on: true, start: performance.now(), until: performance.now() + 10000, frames: [] });
+  status('Recording 10 seconds of tracking (points only, no video) -- reach, lean, hold something up…');
+}
+function finishRecording() {
+  rec.on = false;
+  const out = { v: 1, kind: 'mana-avatar-recording', at: new Date().toISOString(), video: video ? { w: video.videoWidth, h: video.videoHeight } : null,
+    settings: { mirror: $('mirror')?.checked !== false, depth: $('depth')?.checked !== false, body: $('body')?.checked !== false, collide: $('collide')?.checked !== false },
+    cal: { ...cal, head: cal.head ? cal.head.toArray() : null }, frames: rec.frames };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: 'application/json' }));
+  a.download = `avatar-recording-${out.at.slice(0, 19).replace(/[:T]/g, '-')}.json`;
+  document.body.append(a); a.click(); a.remove();
+  status(`Saved ${rec.frames.length} frames to ${a.download} -- send that file over.`);
+}
+let replaying = null;
+function replayFrame(t) {
+  const r = replaying; if (!r) return null;
+  const at = (t - r.start) % (r.frames.at(-1).t + 1);
+  let f = r.frames[0]; for (const x of r.frames) { if (x.t <= at) f = x; else break; }
+  return { face: f.face, pose: f.pose, hands: f.hands || [], ms: {} };
+}
+// Plays a saved recording through this page (looping) in place of the camera. Pass the parsed JSON; null stops.
+function replay(recording) {
+  if (!recording) { replaying = null; return; }
+  if (recording.kind !== 'mana-avatar-recording' || !recording.frames?.length) throw new Error('not an avatar recording');
+  replaying = { frames: recording.frames, start: performance.now() };
+  if (!video?.srcObject) {
+    // No camera: drive the loop from the page's own clock.
+    const tick = () => { if (!replaying) return; video = video || { videoWidth: recording.video?.w || 1280, videoHeight: recording.video?.h || 720 }; fakeTick(performance.now()); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }
+}
+function fakeTick(t) {
+  const r = replayFrame(t); if (!r) return;
+  const m = prepareFrame(r, { mirror: $('mirror')?.checked !== false, depth: $('depth')?.checked !== false, state: depthState });
+  rawFace = m.face; rawPose = r.pose?.world || null;
+  latest = { ...solve(m, avatar.rest, cal, { swapEyes: $('swap-eyes')?.checked }), captured: t, hands: r.hands, poseImage: r.pose?.image || null, faceImage: null };
+  share(m, t);
+}
+
 // ── calibration: sit as you normally do, look at the camera, relaxed face, mouth closed ──
 async function calibrate() {
   if (!tracker) return status('Start the camera first.', true);
   const samples = [];
-  for (let n = 3; n > 0; n--) { status(`Calibrating in ${n}… look at the camera, relaxed face, mouth closed`); await new Promise(r => setTimeout(r, 700)); }
-  const end = performance.now() + 1200;
-  while (performance.now() < end) { if (rawFace) samples.push(rawFace); await new Promise(r => setTimeout(r, 50)); }
+  const bodies = [];
+  for (let n = 3; n > 0; n--) { status(`Calibrating in ${n}… look at the camera, relaxed face, mouth closed, arms stretched straight out to the sides`); await new Promise(r => setTimeout(r, 700)); }
+  const end = performance.now() + 1500;
+  while (performance.now() < end) { if (rawFace) samples.push(rawFace); if (rawPose) bodies.push(rawPose); await new Promise(r => setTimeout(r, 50)); }
   if (!samples.length) return status('No face seen -- check the camera and lighting, then try again.', true);
   const avg = k => samples.reduce((n, s) => n + Number(s.blendshapes?.[k] || 0), 0) / samples.length;
   const head = headRotation(samples[samples.length - 1].matrix);
   const lastM = samples[samples.length - 1].matrix;
   cal = { head, blink: (avg('eyeBlinkLeft') + avg('eyeBlinkRight')) / 2, jaw: avg('jawOpen'), mirrored: $('mirror')?.checked !== false,
-    pos: lastM ? [12, 13, 14].map(i => lastM[i]) : null, body: $('body')?.checked !== false };
+    pos: lastM ? [12, 13, 14].map(i => lastM[i]) : null, body: $('body')?.checked !== false, collide: $('collide')?.checked !== false,
+    arms: measureArms(bodies) };
+  depthState.arms = cal.arms; depthState.dz = {};
   store.set('cal', { ...cal, head: head ? head.toArray() : null });
-  status('Calibrated. Your resting face, head and body position are now "neutral".');
+  status(cal.arms ? 'Calibrated. Your resting face, head, body position and arm length are set.' : 'Calibrated the face and body position -- your arms weren\'t both seen stretched out, so arm depth uses typical lengths. Try again with both arms straight out.', !cal.arms);
 }
 
 // ── controls ──
@@ -259,8 +322,10 @@ function bind() {
   };
   const mi = $('mirror'); if (mi) { mi.checked = store.get('mirror', true); matchCal(mi.checked); mi.onchange = () => { store.set('mirror', mi.checked); matchCal(mi.checked); }; }
   const bo = $('body'); if (bo) { bo.checked = store.get('body', true); cal.body = bo.checked; bo.onchange = () => { store.set('body', bo.checked); cal.body = bo.checked; }; }
+  const co = $('collide'); if (co) { co.checked = store.get('collide', true); cal.collide = co.checked; co.onchange = () => { store.set('collide', co.checked); cal.collide = co.checked; }; }
+  if ($('record')) $('record').onclick = startRecording;
   const ho = $('held'); if (ho) { ho.checked = store.get('held', true); ho.onchange = () => store.set('held', ho.checked); }
-  const de = $('depth'); if (de) { de.checked = store.get('depth', true); de.onchange = () => { store.set('depth', de.checked); for (const k of Object.keys(depthState)) delete depthState[k]; }; }
+  const de = $('depth'); if (de) { de.checked = store.get('depth', true); de.onchange = () => { store.set('depth', de.checked); depthState.dz = {}; }; }
   $('start').onclick = start; $('calibrate').onclick = calibrate;
   $('camera').onchange = () => { store.set('camera', $('camera').value); start(); };
   $('vrm-file').onchange = async e => {
@@ -286,4 +351,4 @@ linkConnect();
 requestAnimationFrame(render);
 cameras();
 if (obs || params.get('autostart') === '1') start();
-window.avatarStudio = { get stats() { return stats; }, get latest() { return latest; }, set latest(v) { latest = v; }, get avatar() { return avatar; }, get link() { return link; }, playMove(name) { move = { name, start: performance.now() }; }, start, calibrate };
+window.avatarStudio = { get stats() { return stats; }, get latest() { return latest; }, set latest(v) { latest = v; }, get avatar() { return avatar; }, get link() { return link; }, playMove(name) { move = { name, start: performance.now() }; }, start, calibrate, replay, startRecording };

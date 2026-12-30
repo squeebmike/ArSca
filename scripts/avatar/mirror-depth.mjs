@@ -4,8 +4,9 @@
 // needs no changes. Pure data in, new data out (the input frame is not changed).
 //
 // Depth. MediaPipe's pose z is very flat for arms reaching toward the camera. Each arm segment's real length is
-// learned (the longest it has looked, kept no longer than its share of the shoulder width allows); when it looks
-// shorter on camera, the missing length is depth: z = sqrt(L^2 - seen^2). MediaPipe's own z picks the sign when it is
+// measured once at CALIBRATE (arms stretched out; store, 2026-12-30: the old "longest it has ever looked" guess pushed
+// arms forward that weren't reaching); when it looks shorter on camera, the missing length is depth:
+// z = sqrt(L^2 - seen^2), past a dead zone and smoothed. MediaPipe's own z picks the sign when it is
 // sure; otherwise the arm is taken to reach toward the camera (reaching behind you is rare on a show).
 //
 // Mirror. Raise your right hand and the avatar's hand on that same side of the screen goes up, like a mirror: every
@@ -56,7 +57,31 @@ export function mirrorFrame(frame) {
 const len3 = (a, b) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 const len2 = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
 
-// state: a plain object kept by the caller between frames (learned lengths). Returns a frame with arm depth filled in.
+// Measured arm lengths, as shares of the shoulder width, from pose world points with the arms stretched out (the
+// CALIBRATE step asks for that). The longer-looking of the two sides counts; anything outside believable limits is
+// clamped. Returns { upper, lower } or null when the arms weren't seen.
+export function measureArms(worlds = [], { minVisibility = 0.5 } = {}) {
+  const got = { upper: [], lower: [] };
+  for (const w of worlds) {
+    if (!Array.isArray(w) || w.length !== 33 || !w[11] || !w[12]) continue;
+    const sh = len3(w[11], w[12]);
+    if (!(sh > 0.05)) continue;
+    for (const [s, e, wr] of Object.values(ARMS)) {
+      if (![s, e, wr].every(i => (w[i]?.visibility ?? 1) > minVisibility)) continue;
+      got.upper.push(len3(w[s], w[e]) / sh); got.lower.push(len3(w[e], w[wr]) / sh);
+    }
+  }
+  if (got.upper.length < 3) return null;
+  const pick = (list, seg) => { const v = list.sort((x, y) => x - y)[Math.floor(list.length * 0.75)]; return Math.min(RATIO[seg] * 1.15, Math.max(FLOOR[seg], v)); };
+  return { upper: pick(got.upper, 'upper'), lower: pick(got.lower, 'lower') };
+}
+
+// Arm reach that looks shorter than this share of the arm is ignored (a bent or slightly turned arm, tracking wobble):
+// depth only shows up for a real reach toward the camera, and grows smoothly from there.
+export const DEPTH = { dead: 0.3, follow: 0.35 };
+
+// state: a plain object kept by the caller between frames. state.arms = measured lengths (measureArms) when calibrated;
+// without them, typical lengths are used. Returns a frame with arm depth filled in.
 export function addArmDepth(frame, state = {}, { minVisibility = 0.5 } = {}) {
   const w = frame.pose?.world;
   if (!Array.isArray(w) || w.length !== 33) return frame;
@@ -64,20 +89,24 @@ export function addArmDepth(frame, state = {}, { minVisibility = 0.5 } = {}) {
   if (!ls || !rs) return frame;
   const shoulders = len3(ls, rs);
   if (!(shoulders > 0.05)) return frame;
-  state.len = state.len || {};
+  state.dz = state.dz || {};
   const world = w.map(p => ({ ...p }));
   for (const [side, [s, e, wr]] of Object.entries(ARMS)) {
     const seen = [s, e, wr].every(i => (world[i]?.visibility ?? 1) > minVisibility);
-    if (!seen) continue;
+    if (!seen) { for (const seg of ['upper', 'lower']) delete state.dz[side + seg]; continue; }
     for (const [seg, a, b] of [['upper', s, e], ['lower', e, wr]]) {
-      const key = side + seg, cap = RATIO[seg] * shoulders * 1.2;
-      const raw = len3(w[a], w[b]);
-      state.len[key] = Math.min(cap, Math.max(state.len[key] || 0, raw, FLOOR[seg] * shoulders));
-      const L = state.len[key], flat = len2(world[a], world[b]);
-      const need = Math.sqrt(Math.max(0, L * L - flat * flat));
+      const key = side + seg;
+      // Not calibrated: on the short side of typical, so an arm hanging at your side is never pushed forward.
+      const L = (state.arms?.[seg] || RATIO[seg] * 0.85) * shoulders, flat = len2(world[a], world[b]);
+      const need = Math.sqrt(Math.max(0, L * L - flat * flat)), dead = DEPTH.dead * L;
+      // Past the dead zone, scaled so a segment pointing straight at the camera still gets its whole length.
+      const reach = need <= dead ? 0 : (need - dead) * L / (L - dead);
       const mpDz = w[b].z - w[a].z; // MediaPipe: negative = toward the camera
       const sign = Math.abs(mpDz) > 0.35 * need && need > 0 ? Math.sign(mpDz) : -1;
-      const dz = Math.max(Math.abs(mpDz), need) * sign;
+      const target = reach > Math.abs(mpDz) ? reach * sign : mpDz;
+      const prev = state.dz[key];
+      const dz = prev == null ? target : prev + (target - prev) * DEPTH.follow;
+      state.dz[key] = dz;
       // Move this joint (and everything after it on the arm) to the new depth.
       const shift = world[a].z + dz - world[b].z;
       for (const i of b === e ? [e, wr] : [wr]) world[i].z += shift;

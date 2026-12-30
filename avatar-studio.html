@@ -43,6 +43,9 @@
     <div><label for="delegate">Processing</label><select id="delegate"><option value="GPU">GPU</option><option value="CPU">CPU</option></select></div>
   </div>
   <div class="row" style="margin-top:10px"><button id="start" class="go">START CAMERA</button><button id="calibrate">CALIBRATE</button></div>
+  <div class="help">CALIBRATE: sit how you normally sit, look at the camera, and hold both arms straight out to the sides until it says done.</div>
+  <div class="row" style="margin-top:6px"><button id="record">RECORD 10 SECONDS</button></div>
+  <div class="help">Saves 10 seconds of tracked points (no video) to a file -- reach, lean, hold something up, then send the file over.</div>
   <label>Avatar</label>
   <div class="row"><button id="blank" class="go">BLANK CARTOON (VRM)</button><button id="mannequin">JOINTED MANNEQUIN</button></div>
   <label for="vrm-file">or load a VRM character (.vrm)</label>
@@ -54,6 +57,7 @@
   <label class="check" style="margin-top:10px"><input id="preview-on" type="checkbox" checked> Show camera preview with tracked points</label>
   <label class="check"><input id="mirror" type="checkbox" checked> Mirror me (raise your right hand, the hand on that side of the screen goes up)</label>
   <label class="check"><input id="depth" type="checkbox" checked> Arm depth (reach toward the camera and the arm comes forward)</label>
+  <label class="check"><input id="collide" type="checkbox" checked> Arms can't go through the body or each other</label>
   <label class="check"><input id="body" type="checkbox" checked> Body moves (lean in, slide over, stand up)</label>
   <label class="check"><input id="held" type="checkbox" checked> Show what I'm holding (a book, a toy, a box -- held up in your hand)</label>
   <label class="check"><input id="swap-eyes" type="checkbox"> Swap eyes (if a wink shows on the wrong eye)</label>

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import * as THREE from '../assets/vendor/three-0.160.0.module.min.js';
 import { solve, toAvatar, POSE } from '../scripts/avatar/solve.mjs';
 import { createMannequin } from '../scripts/avatar/rig.mjs';
-import { mirrorFrame, addArmDepth, prepareFrame } from '../scripts/avatar/mirror-depth.mjs';
+import { mirrorFrame, addArmDepth, prepareFrame, measureArms } from '../scripts/avatar/mirror-depth.mjs';
 
 // Store, 2026-12-29: "we're kind of missing is depth ... It doesn't go away from the camera" and "if I raise my
 // right hand, it's raising his right hand, but I need to be mirrored".
@@ -54,7 +54,22 @@ const armUp = (r, side) => new THREE.Vector3(0, 1, 0).dot(rest.dirs[side + 'Lowe
   const state = {};
   const deep = solve(addArmDepth({ pose: body({ leftForwardFlat: true }) }, state), rest);
   assert.ok(forward(deep) > 0.9, 'with depth the forearm points at the camera: ' + forward(deep));
-  assert.ok(state.len.leftlower > 0.2 && state.len.leftlower <= 0.8 * 0.36 * 1.2 + 1e-9, 'learned forearm length stays sane');
+  // Store, 2026-12-30: arms pushed forward that weren't reaching. A forearm only a little shorter than its length
+  // (bent a bit, tracking wobble) gets no depth at all, and depth eases in instead of jumping.
+  const slight = body(); slight.world[POSE.lElbow] = mp(0.34, 0.45, 0); slight.world[POSE.lWrist] = mp(0.575, 0.45, 0);
+  const st = {}; addArmDepth({ pose: slight }, st);
+  near(st.dz.leftlower, 0, 1e-9, 'inside the dead zone: no depth');
+  const ease = {}; addArmDepth({ pose: body() }, ease); const first = addArmDepth({ pose: body({ leftForwardFlat: true }) }, ease);
+  assert.ok(Math.abs(ease.dz.leftlower) < 0.9 * Math.abs(state.dz.leftlower), 'depth eases in: ' + ease.dz.leftlower + ' vs ' + state.dz.leftlower);
+  assert.ok(first.pose.world[POSE.lWrist].z < 0, 'already moving toward the camera');
+  // Arm lengths measured at CALIBRATE with arms out; junk is clamped to believable limits.
+  const outArms = body(); outArms.world[POSE.lElbow] = mp(0.48, 0.45, 0); outArms.world[POSE.lWrist] = mp(0.76, 0.45, 0);
+  outArms.world[POSE.rElbow] = mp(-0.48, 0.45, 0); outArms.world[POSE.rWrist] = mp(-0.76, 0.45, 0);
+  const arms = measureArms([outArms.world, outArms.world, outArms.world]);
+  near(arms.upper, 0.3 / 0.36, 1e-6, 'upper arm share'); near(arms.lower, 0.28 / 0.36, 1e-6, 'forearm share');
+  assert.equal(measureArms([body().world]), null, 'too few samples');
+  const huge = body(); huge.world[POSE.lWrist] = mp(2, 0.45, 0); huge.world[POSE.rWrist] = mp(-2, 0.45, 0);
+  assert.ok(measureArms([huge.world, huge.world, huge.world]).lower <= 0.8 * 1.15 + 1e-9, 'clamped');
   // A hanging arm keeps its shape.
   const hang = solve(addArmDepth({ pose: body() }, {}), rest);
   near(forward(hang), 0, 0.05, 'a hanging arm stays in plane');
