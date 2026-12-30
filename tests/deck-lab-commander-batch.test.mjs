@@ -446,3 +446,11 @@ console.log('Reveal a Dragon = behold');
   resolve();assert.equal(s.players[1].life,22,'opponent gained 2');assert.equal(s.players[0].life,20);
   console.log('Target opponent: target player reading');
 }
+// ── Batch 33: "You gain life equal to the life lost this way" after each opponent loses life ──
+{
+  const bc=card('Bubbling Cauldron','Artifact','{1}, {T}: Each opponent loses 4 life. You gain life equal to the life lost this way.',{mana_cost:'{2}',cmc:2});
+  const {s,put,resolve}=table();const c=put(0,bc);put(0,card('Wastes','Basic Land','({T}: Add {C}.)'));
+  E.activate(s,0,c.id,0);resolve();
+  assert.equal(s.players[1].life,16);assert.equal(s.players[0].life,24,'gained the 4 lost');
+  console.log('Life lost this way');
+}

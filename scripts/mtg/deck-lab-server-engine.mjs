@@ -19412,7 +19412,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     (s.players[p].sourceShields||=[]).push({id:e.id,turn:s.turn,by:source.name});log(s,source.name+': the next damage '+(c?.name||'that source')+' would deal to '+(p?who(s,p):'you')+' this turn is prevented.');continue;}
    if(e.t==='removeSelfFromCombat'){const me=onField(s,source.id);if(me){s.attackers=s.attackers.filter(id=>id!==me.id);if(s.blocks)delete s.blocks[me.id];log(s,me.name+' is removed from combat.');}continue;}
    if(e.t==='eachPlayerAim'){const n=s.players.length;for(let k=0;k<n;k++){const q=(s.active+k)%n;if(s.result)break;if(s.players[q].eliminated)continue;apply(s,p,source,e.effects,'player'+q,q);}continue;}// Commander batch 30
-   if(e.t==='eachOppAim'){const qs=s.players.map((x,q)=>q).filter(q=>q!==p&&!s.players[q].eliminated);for(const q of qs){if(s.result)break;apply(s,p,source,e.effects,'player'+q,q);}continue;}// Commander batch 29
+   if(e.t==='eachOppAim'){const qs=s.players.map((x,q)=>q).filter(q=>q!==p&&!s.players[q].eliminated);let lost=0;for(const q of qs){if(s.result)break;const before=s.players[q].life;apply(s,p,source,e.effects,'player'+q,q);lost+=Math.max(0,before-s.players[q].life);}s.lostThisWay=lost;continue;}// Commander batch 29 (+33: life lost this way)
    if(e.t==='aimThatPlayer'){const q=s.thatPlayer;if(q==null||!s.players[q]||s.players[q].eliminated)continue;apply(s,p,source,[...e.effects,...list.slice(i+1)],'player'+q,q);return;}// Commander batch 28
    if(e.t==='asDefender'){const d=s.defOf?.[source.id]??(s.attackers.includes(source.id)?nextPlayer(s,p):null);if(d==null||!s.players[d]||s.players[d].eliminated)continue;apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets,d);return;}
    if(e.t==='namedLibOrGrave'){const x=s.players[p],nm=e.name.replace(/CARDNAME/g,source.name);
@@ -21277,8 +21277,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    else if(e.t==='untapLands'){const ls=s.players[p].field.filter(f=>isLand(f)&&f.tapped).slice(0,e.n).filter(c=>untapPermanent(s,c));if(ls.length)log(s,(p?who(s,p)+' untaps ':'You untap ')+ls.length+' land'+(ls.length===1?'':'s')+'.');}
    else if(e.t==='loseMV'){const c2=(target&&(onField(s,target)||inGy(s,target)?.c))||null;const n=Number(c2?.cmc||0);if(n){loseLife(s,s.players[p],n);log(s,(p?who(s,p)+' loses ':'You lose ')+n+' life.');}}
    else if(e.t==='gain')gainLife(s,p,e.n);
-   else if(e.t==='drain'&&e.who==='target'){if(tp!==null)loseLife(s,s.players[tp],e.half?roundHalf(s.players[tp].life,e.half):e.n);}
-   else if(e.t==='drain')each(x=>loseLife(s,x,e.half?roundHalf(x.life,e.half):e.n));
+   else if(e.t==='drain'&&e.who==='target'){if(tp!==null){const b=s.players[tp].life;loseLife(s,s.players[tp],e.half?roundHalf(s.players[tp].life,e.half):e.n);s.lostThisWay=Math.max(0,b-s.players[tp].life);}}
+   else if(e.t==='drain'){let lost=0;each(x=>{const b=x.life;loseLife(s,x,e.half?roundHalf(x.life,e.half):e.n);lost+=Math.max(0,b-x.life);});s.lostThisWay=lost;}// Commander batch 33: "the life lost this way"
    else if(e.t==='tokens'){const n=e.n*tokenMult(s.players[p].field,isCreature(tokenCard(e))),size=s.players[p].hand.length,token=e.handSize?{...e,p:size,q:size}:e,event=s.arrivalEvent=(s.arrivalEvent||0)+1,created=[];for(let i=0;i<n;i++){const tk=makeToken(s,p,token);tk.tapped=!!e.tapped;if(e.suspected)tk.suspected=true;if(e.expires)tk.copyExpires={zone:e.expires,turn:s.turn+(s.phase==='end'?1:0)};s.players[p].field.push(tk);if(e.eotKw)boostCard(s,p,tk,{p:0,q:0,kw:e.eotKw});
     const equipment=(e.attachEntry!=null||e.attachSelf)&&onField(s,source.id);
     if(e.attachToSource){const host=onField(s,source.id);if(host&&isCreature(host)){tk.attachedTo=host.id;log(s,tk.name+' is attached to '+host.name+'.');}}
