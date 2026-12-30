@@ -1956,6 +1956,8 @@ export function createDeckLabServerEngine(){
    const r=effect(m[1]+' '+m[2].toLowerCase().replace(/(?<!s)$/,'s')+' '+m[3]);
    if(r&&r.target&&!Array.isArray(r.target)&&!r.optional)return {...r,optional:true};
   }
+  if(m=/^the next time an? (?:(white|blue|black|red|green|artifact) )?source of your choice would deal damage to you this turn, prevent that damage$/i.exec(t))
+   return {e:{t:'chosenSourceShield',kind:m[1]?.toLowerCase()||null}};
   if(m=/^you may (.+)$/i.exec(t)){
    const r=effect(m[1].replace(/^have CARDNAME deal /i,'CARDNAME deals '));
    if(r&&['draw','gain','scry','surveil','millSelf','tokens','artifactTokens','damage','counters',
@@ -14929,7 +14931,10 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   // Commander batch 7: "If a [color] source [an opponent controls] would deal damage to you, prevent N of that damage."
   {const q=s.players.indexOf(to);if(q>=0&&!noPrevent(s)){const src=source&&typeof source==='object'?source:null,cols=src?colorsOf(src):[];
    let cut=0;for(const f of to.field)for(const d of support(f).damageDampen||[])if((!d.color||cols.includes(d.color))&&(!d.opp||controller!=null&&controller!==q))cut+=d.n;
-   if(cut){n=Math.max(0,n-cut);if(!n)return 0;}}}
+   if(cut){n=Math.max(0,n-cut);if(!n)return 0;}
+   // Commander batch 12: Circle of Protection -- "the next time a red source of your choice would deal damage to you this turn".
+   const sh=src&&(to.sourceShields||[]).findIndex(w=>w.turn===s.turn&&w.id===src.id);
+   if(sh>=0&&sh!==false&&sh!=null){const w=to.sourceShields.splice(sh,1)[0];log(s,'The damage from '+src.name+' is prevented ('+w.by+').');return 0;}}}
   // (bot 37) Ancient Adamantoise: damage to you and your other permanents is dealt to it instead.
   {const q=s.players.includes(to)?s.players.indexOf(to):s.players.findIndex(x=>x.field.includes(to)),ad=q>=0&&s.players[q].field.find(f=>f!==to&&isCreature(f)&&(support(f).hooks||[]).some(h=>h.on==='b37Redirect'));
    if(ad){log(s,n+' damage is dealt to '+ad.name+' instead.');if(source&&typeof source==='object')hit(s,source,ad,n,controller,combat);else ad.damage=(ad.damage||0)+n;return 0;}}
@@ -19262,6 +19267,19 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     continue;
    }
    if(e.t==='discardId'){if(s.players[p].hand.some(c=>c.id===e.id))doDiscard(s,p,[e.id]);continue;}
+   if(e.t==='chosenSourceShield'){// Commander batch 12: choose the source now, among objects that exist
+    const rest=list.slice(i+1),fits=c=>!e.kind?true:e.kind==='artifact'?/\bArtifact\b/.test(c.type_line||''):colorsOf(c).includes(COLOR_OF[e.kind]);
+    const pool=[...s.players.flatMap((x,q)=>x.field.map(c=>({c,q}))),...s.stack.filter(it=>it.card&&!it.ability).map(it=>({c:it.card,q:it.controller}))].filter(({c})=>fits(c));
+    const opts={};for(const {c} of pool)opts[c.id]=[{t:'setSourceShield',id:c.id}];
+    if(!pool.length){log(s,source.name+': there is no '+(e.kind?e.kind+' ':'')+'source to choose.');continue;}
+    if(pool.length===1||botSeat(s,p)){const foe=pool.filter(o=>o.q!==p),pick=(foe.length?foe:pool).sort((a,b)=>(isCreature(b.c)?pw(b.c):0)-(isCreature(a.c)?pw(a.c):0))[0].c;
+     apply(s,p,source,[{t:'setSourceShield',id:pick.id},...rest],allTargets);return;}
+    const choices=pool.map(({c,q})=>({id:c.id,label:c.name+(q===p?' (yours)':'')}));
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Choose a '+(e.kind?e.kind+' ':'')+'source',ids:choices.map(c=>c.id),choices,
+     choice:{t:'applyChoice',options:opts},source,rest,target:allTargets};return;
+   }
+   if(e.t==='setSourceShield'){const c=s.players.flatMap(x=>x.field).find(f=>f.id===e.id)||s.stack.find(it=>it.card?.id===e.id)?.card;
+    (s.players[p].sourceShields||=[]).push({id:e.id,turn:s.turn,by:source.name});log(s,source.name+': the next damage '+(c?.name||'that source')+' would deal to '+(p?who(s,p):'you')+' this turn is prevented.');continue;}
    if(e.t==='sacUnlessDiscard'){
     const x=s.players[p],ok=x.hand.filter(c=>cardMatchesSpec(c,e.spec)),rest=list.slice(i+1);
     const options={sac:[{t:'sacSelf'}]};for(const c of ok)options[c.id]=[{t:'discardId',id:c.id}];

@@ -205,3 +205,16 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   assert.equal(s.pending?.kind,'target');E.targetDone(s,0,elf.id);resolve();assert(s.players[1].graveyard.includes(elf),'-1/-1 kills the Elf');
   console.log('Landfall land-type instead; you may have target');
 }
+// ── Batch 12: Circle of Protection -- the next damage from a chosen red source this turn ──
+{
+  const cop=card('Circle of Protection: Red','Enchantment','{1}: The next time a red source of your choice would deal damage to you this turn, prevent that damage.');auto(cop);
+  const {s,put,resolve}=table();const c=put(0,cop);for(let i=0;i<2;i++)put(0,card('Plains','Basic Land — Plains','({T}: Add {W}.)'));
+  const gob=put(1,card('Goblin','Creature — Goblin','',{power:'2',toughness:'2',colors:['R']})),ogre=put(1,card('Ogre','Creature — Ogre','',{power:'3',toughness:'3',colors:['R']}));
+  s.active=1;s.priority=0;s.phase='main1';s.passes=0;
+  E.activate(s,0,c.id,0);resolve();assert.equal(s.pending?.mode,'effectChoice','two red sources: choose one');E.lookDone(s,0,[ogre.id]);resolve();
+  assert.deepEqual(s.players[0].sourceShields.map(w=>w.id),[ogre.id]);
+  s.phase='attack';s.priority=1;E.attack(s,1,[ogre.id,gob.id]);
+  for(let k=0;k<20&&s.phase!=='main2';k++){if(s.phase==='block')E.block(s,0,{});else E.pass(s,s.priority);}
+  assert.equal(s.players[0].life,18,'Ogre damage prevented, Goblin hits');
+  console.log('Circle of Protection: chosen source');
+}
