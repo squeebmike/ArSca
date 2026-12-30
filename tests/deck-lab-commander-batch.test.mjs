@@ -292,3 +292,15 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   const b=run(false);assert.equal(b.players[0].life,13,'7 damage when nothing to sacrifice');
   console.log('Sacrifice another; if you can\'t');
 }
+// ── Batch 19: "for each other attacking Goblin", "for each land defending player controls" ──
+{
+  const pile=card('Goblin Piledriver','Creature — Goblin Warrior','Protection from blue\nWhenever Goblin Piledriver attacks, Goblin Piledriver gets +2/+0 until end of turn for each other attacking Goblin.',{power:'1',toughness:'2'});auto(pile);
+  const {s,put,resolve}=table();const g=put(0,pile),a=put(0,card('Goblin Guide','Creature — Goblin Scout','',{power:'2',toughness:'2'})),b=put(0,card('Goblin Raider','Creature — Goblin Warrior','',{power:'2',toughness:'1'})),c=put(0,card('Grizzly Bears','Creature — Bear','',{power:'2',toughness:'2'}));
+  s.phase='attack';E.attack(s,0,[g.id,a.id,b.id,c.id]);resolve();
+  assert.equal(E.pw(s.players[0].field.find(f=>f.id===g.id)),5,'1 + 2×2 Goblins');
+  const coast=card('Coastline Marauders','Creature — Human Pirate','Trample\nWhenever Coastline Marauders attacks, it gets +1/+0 until end of turn for each land defending player controls.',{power:'0',toughness:'4'});auto(coast);
+  const t=table();const m=t.put(0,coast);for(let i=0;i<3;i++)t.put(1,card('Island','Basic Land — Island','({T}: Add {U}.)'));
+  t.s.phase='attack';E.attack(t.s,0,[m.id]);t.resolve();
+  assert.equal(E.pw(t.s.players[0].field.find(f=>f.id===m.id)),3,'3 lands');
+  console.log('Attack pumps: other attackers, defending player');
+}

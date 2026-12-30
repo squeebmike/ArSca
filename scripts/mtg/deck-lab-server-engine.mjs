@@ -13338,6 +13338,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(filter)return {measure:'distinct-characteristics',color:/color/i.test(range[1]),spec:JSON.parse(filter.slice(12))};
   }
   if(/^attacking creatures?(?: you control)?$/i.test(t))return {measure:'attackers',own:/you control/i.test(t)};
+  // Commander batch 19: "for each other attacking creature / Goblin", "for each land defending player controls".
+  {const oa=/^other attacking (creature|CARDNAME|[A-Z][a-z'-]+?)s?$/.exec(t);if(oa)return {measure:'attackers',own:true,other:true,...(oa[1]==='creature'?{}:oa[1]==='CARDNAME'?{sameName:true}:{subtype:oa[1]})};}
+  {const dp=/^(.+?) defending player controls$/.exec(t);if(dp){const f=permanentTarget(dp[1].replace(/\b(creatures|artifacts|enchantments|lands|permanents|tokens)\b/gi,w=>w.slice(0,-1)));if(f)return {measure:'defender-controls',spec:JSON.parse(f.slice(12))};}}
   const attacking=/^attacking ([A-Z][a-z'-]+?)s? you control$/.exec(t);
   if(attacking)return {measure:'attackers',own:true,subtype:attacking[1]};
   const namedCreatures=/^(other )?creatures you control named (.+)$/i.exec(t);
@@ -13481,8 +13484,9 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(sp.measure==='subtype-arrivals')return x.permArrivals?.turn===s.turn?
    (x.permArrivals.records||[]).filter(record=>record.entry!==sp.exclude&&(record.all||record.subtypes.includes(sp.subtype))).length:0;
   if(sp.measure==='permanentColors')return new Set(x.field.flatMap(cardColors)).size;
+  if(sp.measure==='defender-controls'){const me=source&&onField(s,source.id),own=s.players.indexOf(x),d=me&&s.defOf?.[me.id]!=null?s.defOf[me.id]:nextPlayer(s,own);const y=s.players[d];return y?y.field.filter(c=>matchesPermanent(s,c,sp.spec)).length:0;}
   if(sp.measure==='attackers')return s.attackers.filter(id=>{
-   const c=onField(s,id);return c&&isCreature(c)&&(!sp.own||x.field.includes(c))&&(!sp.subtype||subtype(c,sp.subtype));
+   const c=onField(s,id);return c&&isCreature(c)&&(!sp.own||x.field.includes(c))&&(!sp.subtype||subtype(c,sp.subtype))&&(!sp.other||c.id!==source?.id)&&(!sp.sameName||c.name===source?.name);
   }).length;
   if(sp.measure==='event')return sp.value;
   if(sp.measure==='look-kept')return x.lookKept||0;/* (bot 6) Starving Revenant */
