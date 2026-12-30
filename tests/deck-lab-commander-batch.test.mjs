@@ -494,3 +494,12 @@ console.log('Reveal a Dragon = behold');
   assert.equal(E.pw(s.players[0].field.find(f=>f.id===w.id)),2,'attacking Warrior pumped');assert.equal(E.pw(s.players[0].field.find(f=>f.id===b.id)),2,'Bear not pumped');
   console.log('Attacking Warriors get +1/+1');
 }
+// ── Batch 38: "Discard a card at random" as an activation cost (Ogre Shaman) ──
+{
+  const os=card('Ogre Shaman','Creature — Ogre Shaman','{2}, Discard a card at random: Ogre Shaman deals 2 damage to any target.',{power:'3',toughness:'3'});auto(os);
+  const {s,put,resolve}=table();const c=put(0,os);put(0,card('Wastes','Basic Land','({T}: Add {C}.)'));put(0,card('Wastes','Basic Land','({T}: Add {C}.)'));
+  put(0,card('A','Instant',''),'hand');put(0,card('B','Instant',''),'hand');
+  E.activate(s,0,c.id,0,'player1');resolve();
+  assert.equal(s.players[1].life,18);assert.equal(s.players[0].hand.length,1,'one card discarded at random');assert.equal(s.players[0].graveyard.length,1);
+  console.log('Random discard activation cost');
+}
