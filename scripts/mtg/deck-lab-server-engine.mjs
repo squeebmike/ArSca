@@ -1711,6 +1711,8 @@ export function createDeckLabServerEngine(){
   if(m=/^(?:sacrifice (?:it|CARDNAME)|return (?:it|CARDNAME) to its owner['’]s hand|exile (?:it|CARDNAME)|destroy (?:it|CARDNAME)) at end of combat$/i.exec(t))
    return {e:{t:'selfEndCombat',zone:/^sacrifice/i.test(t)?'graveyard':/^exile/i.test(t)?'exile':/^destroy/i.test(t)?'destroy':'hand'}};
   // Karoo-style pay lands: Archway Commons, Rupture Spire, Transguild Promenade (2026-12-24).
+  // Commander batch 3 (2026-12-30): Fallow Wurm, Hidden Horror, Mercenary Knight, Drekavac.
+  if(m=/^sacrifice (?:it|CARDNAME) unless you discard an? (land|creature|noncreature|artifact|enchantment|instant|sorcery) card$/i.exec(t)){const spec=cardSpec(m[1].toLowerCase()+' card');if(spec)return {e:{t:'sacUnlessDiscard',spec,kind:m[1].toLowerCase()}};}
   if(m=/^sacrifice (?:it|CARDNAME) unless you pay ((?:\{(?:\d+|[WUBRGC])\})+)$/i.exec(t))return {e:{t:'payOffer',cost:m[1],life:0,label:'Pay '+m[1]+' (or sacrifice it)',reward:{effects:[]},decline:[{t:'sacSelf'}]}};
   // Seismic Stomp, Falter, Magmatic Chasm (2026-12-24).
   if(m=/^creatures( without flying)?( your opponents control)? can['’]t block this turn$/i.exec(t))return {e:{t:'pumpAll',who:m[2]?'opp':'all',p:0,q:0,kw:['cant-block'],...(m[1]?{noFly:true}:{})}};
@@ -5522,6 +5524,8 @@ export function createDeckLabServerEngine(){
   if(m=/^(?:it|CARDNAME|they) (?:hasn['’]t|haven['’]t) dealt (combat )?damage yet$/i.exec(text))return {kind:'neverDealt',combat:!!m[1]};
   if(/^you['’]ve put one or more \+1\/\+1 counters on CARDNAME this turn$/i.test(text))return {kind:'counterPut',self:true};
   if(m=/^CARDNAME['’]s power is (\d+) or less$/i.exec(text))return {kind:'selfPowerAtMost',n:Number(m[1])};
+  // Commander batch 3 (2026-12-30): Wu Admiral, Water Wurm, Tide Shaper -- "as long as an opponent controls an Island".
+  if(m=/^an opponent controls an? (Plains|Island|Swamp|Mountain|Forest)$/.exec(text)){const spec=countSpec(m[1]+'s you control');if(spec)return {kind:'countCondition',spec,n:1,opponents:'any'};}
   if(m=/^an opponent controls an? (planeswalker|creature|artifact|enchantment)$/i.exec(text)){const spec=countSpec(m[1]+'s you control');if(spec)return {kind:'countCondition',spec,n:1,opponents:'any'};}
   if(m=/^your life total is (\d+) or (less|greater)$/i.exec(text))return {kind:'lifeLimit',n:Number(m[1]),minimum:m[2].toLowerCase()==='greater'};
   // (bot 12) Ojer Axonil's land side; Ketramose.
@@ -19166,6 +19170,16 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
      putCounters(t,moved);
     }
     continue;
+   }
+   if(e.t==='discardId'){if(s.players[p].hand.some(c=>c.id===e.id))doDiscard(s,p,[e.id]);continue;}
+   if(e.t==='sacUnlessDiscard'){
+    const x=s.players[p],ok=x.hand.filter(c=>cardMatchesSpec(c,e.spec)),rest=list.slice(i+1);
+    const options={sac:[{t:'sacSelf'}]};for(const c of ok)options[c.id]=[{t:'discardId',id:c.id}];
+    if(!ok.length){apply(s,p,source,[{t:'sacSelf'},...rest],allTargets);return;}
+    if(botSeat(s,p)){const pick=botDiscard({...x,hand:ok},1)[0]||ok[0].id;apply(s,p,source,[...options[pick],...rest],allTargets);return;}
+    const choices=[...ok.map(c=>({id:c.id,label:'Discard '+c.name})),{id:'sac',label:'Sacrifice '+source.name}];
+    s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Discard a '+e.kind+' card or sacrifice it',ids:choices.map(c=>c.id),choices,
+     choice:{t:'applyChoice',options},source,rest,target:allTargets};return;
    }
    if(e.t==='sacrificeOrDiscard'){
     const x=s.players[p],board=x.field.filter(c=>(!e.spec.other||c.id!==source.id)&&matchesPermanent(s,c,e.spec));

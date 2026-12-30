@@ -81,3 +81,27 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   assert.equal(t.s.players[1].hand.length,1);assert.equal(t.s.players[1].life,life-2);
   console.log('Blood Feud and Mental Agony');
 }
+// ── Batch 3: Water Wurm -- +0/+1 only while an opponent controls an Island ──
+{
+  const wurm=card('Water Wurm','Creature — Wurm','Water Wurm gets +0/+1 as long as an opponent controls an Island.',{power:'2',toughness:'2'});auto(wurm);
+  const {s,put}=table();const w=put(0,wurm);
+  E.check(s);assert.equal(E.tg(w),2,'no Island yet');
+  put(1,{name:'Island',type_line:'Basic Land — Island',oracle_text:'',mana_cost:''});
+  E.check(s);assert.equal(E.tg(w),3,'opponent Island');
+  const t=table();const w2=t.put(0,wurm);t.put(0,{name:'Island',type_line:'Basic Land — Island',oracle_text:'',mana_cost:''});
+  E.check(t.s);assert.equal(E.tg(w2),2,'my own Island does not count');
+  console.log('Water Wurm: opponent Island only');
+}
+// ── Batch 3: Fallow Wurm -- discard a land card or sacrifice it ──
+{
+  const wurm=card('Fallow Wurm','Creature — Wurm','Trample\nWhen Fallow Wurm enters, sacrifice it unless you discard a land card.',{power:'4',toughness:'4',keywords:['Trample']});auto(wurm);
+  const play=(hand,pick)=>{const {s,put,resolve}=table();const extra=hand.map(h=>put(0,h,'hand'));const w=put(0,wurm,'hand');E.cast(s,0,w.id);resolve();
+    if(s.pending){assert.equal(s.pending.mode,'effectChoice');E.lookDone(s,0,[pick(s,extra)]);}resolve();return {s,w,extra};};
+  const bolt=card('Bolt','Instant','Draw a card.');
+  let r=play([land,bolt],(s,x)=>x[0].id);
+  assert(r.s.players[0].field.some(c=>c.id===r.w.id),'kept by discarding the land');assert(r.s.players[0].hand.some(c=>c.id===r.extra[1].id),'the instant is not offered');
+  assert(r.s.players[0].graveyard.some(c=>c.id===r.extra[0].id));
+  r=play([land],()=> 'sac');assert(!r.s.players[0].field.some(c=>c.id===r.w.id),'chose to sacrifice');
+  r=play([bolt],()=>null);assert(!r.s.players[0].field.some(c=>c.id===r.w.id),'no land card: sacrificed');assert.equal(r.s.players[0].hand.length,1);
+  console.log('Fallow Wurm: land discard or sacrifice');
+}
