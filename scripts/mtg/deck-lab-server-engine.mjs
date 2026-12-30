@@ -8564,6 +8564,11 @@ export function createDeckLabServerEngine(){
    if(/^Adamant — When CARDNAME enters(?: the battlefield)?, if at least three mana of the same color was spent to cast it, draw a card\.$/.test(l)){
     extra.adamantColor='same';extra.adamantArrival={text:l,effects:[{t:'draw',n:1}]};return false;
    }
+   // Commander batch 35b: Azorius Herald, Plaxmanta -- "When CARDNAME enters, sacrifice it unless {U} was spent to cast it."
+   if(mm=/^When CARDNAME enters(?: the battlefield)?, (sacrifice it) unless ((?:\{[WUBRG]\})+) was spent to cast it\.$/.exec(l)){
+    const required={};for(const [,color] of mm[2].matchAll(/\{([WUBRG])\}/g))required[color]=(required[color]||0)+1;
+    extra.paidManaArrival=[...(extra.paidManaArrival||[]),{target:null,effects:[{t:'sacSelf'}],text:l,required,unless:true}];return false;
+   }
    if(mm=/^When CARDNAME enters(?: the battlefield)?, if ((?:\{[WUBRG]\})+) was spent to cast it, (.+)$/.exec(l)){
     const r=effects(mm[2]);
     if(r){
@@ -21915,7 +21920,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
  if((lifecycle.selfBase||lifecycle.teamBase||lifecycle.opponentBaseToughness!=null)&&c.baseEffectStamp==null)c.baseEffectStamp=(s.continuousSerial=(s.continuousSerial||0)+1);
  const manaPaid=origin?.manaPaid||{};
  if(lifecycle.unpaidEntryCounters&&!Object.values(manaPaid).some(n=>n>0))addCounters(s,c,{'+1/+1':lifecycle.unpaidEntryCounters});
- for(const r of lifecycle.paidManaArrival||[])if(Object.entries(r.required).every(([color,n])=>(manaPaid[color]||0)>=n))queueRulesTrigger(s,p,c,r);
+ for(const r of lifecycle.paidManaArrival||[])if(Object.entries(r.required).every(([color,n])=>(manaPaid[color]||0)>=n)!==!!r.unless)queueRulesTrigger(s,p,c,r);
  for(const r of lifecycle.forageEvents||[])if(r.phase==='entry')queueRulesTrigger(s,p,c,r);
  if(lifecycle.saddleArrival)queueRulesTrigger(s,p,c,lifecycle.saddleArrival);
  if(lifecycle.countedTeamArrival)queueRulesTrigger(s,p,c,lifecycle.countedTeamArrival);

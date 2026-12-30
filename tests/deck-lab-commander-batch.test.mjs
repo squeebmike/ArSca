@@ -474,3 +474,14 @@ console.log('Reveal a Dragon = behold');
   assert.equal(s.players[0].library[0].name,'Deep','unrevealed card stays on top');assert.equal(s.players[0].library.length,3);
   console.log('Reveal top N, take all of a type');
 }
+// ── Batch 35b: "sacrifice it unless {U} was spent to cast it" (Azorius Herald) ──
+{
+  const ah=card('Azorius Herald','Creature — Spirit','Azorius Herald can\'t be blocked.\nWhen Azorius Herald enters, you gain 4 life.\nWhen Azorius Herald enters, sacrifice it unless {U} was spent to cast it.',{power:'2',toughness:'1',mana_cost:'{2}{W}',cmc:3});auto(ah);
+  const a=table();for(let i=0;i<3;i++)a.put(0,card('Plains','Basic Land — Plains','({T}: Add {W}.)'));
+  const h=a.put(0,ah,'hand');E.cast(a.s,0,h.id);a.resolve();a.resolve();a.resolve();
+  assert(!a.s.players[0].field.some(f=>f.name==='Azorius Herald'),'no blue: sacrificed');
+  const b=table();b.put(0,card('Plains','Basic Land — Plains','({T}: Add {W}.)'));b.put(0,card('Island','Basic Land — Island','({T}: Add {U}.)'));b.put(0,card('Island','Basic Land — Island','({T}: Add {U}.)'));
+  const h2=b.put(0,ah,'hand');E.cast(b.s,0,h2.id);b.resolve();b.resolve();b.resolve();
+  assert(b.s.players[0].field.some(f=>f.name==='Azorius Herald'),'blue spent: stays');
+  console.log('Sacrifice unless {U} was spent');
+}
