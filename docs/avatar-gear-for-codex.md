@@ -40,3 +40,10 @@ whether it's a VRM or the jointed one.
 
 These aren't models. Each host has a book box on their counter holding this week's FOC covers (loaded in
 Avatar Studio under **BOOK BOX**). The host reaches in and pulls out the next one.
+
+## Made for my avatar (Attach files) and outfits
+
+- Upload an **Attach** .glb (CapMana, CapMariners, Gauntlet, Mic, ...) with **"Made for my avatar"** ticked. On Shawn's Locker VRM it goes on exactly as modelled at its bone (cap at head, gauntlet at leftHand, mic at rightHand), with no resizing. On any other character it is fitted automatically like other uploads.
+- While a real hat is in use, every built-in cap is hidden. When a made-for-me gauntlet is on the left hand, HandL is hidden. When a made-for-me mic is in the right hand, the closed GripR hand shows and the built-in mic hides.
+- **Outfit** pickers (Props section, per host) switch the Locker VRM's own custom expressions: top, built-in hat, left and right hand. They sync to OBS and the dashboard.
+- The **Mana** tops reuse the official jerseys in team colours. The logo patches become the Mana Pocket patch (assets/mana-pocket-label-logo.png) and the back name becomes WARNER over 24. The Kraken one borrows the Griffey back placement. The team-logo pictures stay inside the host's private upload; none are in this repo.

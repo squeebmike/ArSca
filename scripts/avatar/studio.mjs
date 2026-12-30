@@ -14,6 +14,7 @@ import { GestureWatcher, gestureIn } from './gestures.mjs';
 import { idlePose, evalMove, applyMove } from './moves.mjs';
 import { pickCharacter, uploadedVrmUrl, uploadVrm, uploadGear } from './uploads.mjs';
 import { PropSim, PropView, measureRig } from './props.mjs';
+import { Outfit, liveLook } from './outfits.mjs';
 import { boxBooks, cleanPropsConfig, PROPS_DEFAULTS, allGear, loadBox, toggleBox } from './props-config.mjs';
 import { assignHands } from './solve.mjs';
 import { prepareFrame, measureArms } from './mirror-depth.mjs';
@@ -42,7 +43,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x302040, 1.6));
 const key = new THREE.DirectionalLight(0xffffff, 1.8); key.position.set(1.2, 2.5, 2.5); scene.add(key);
 const rim = new THREE.DirectionalLight(0x18ffb4, 0.9); rim.position.set(-2, 2, -1.5); scene.add(rim);
 let avatar = null;
-function setAvatar(a) { if (avatar) scene.remove(avatar.root); avatar = a; scene.add(a.root); a.propsM ||= measureRig(a); smooth = new PoseSmoother({ rest: idlePose(a.rest) }); frame(); configureProps(); }
+function setAvatar(a) { if (avatar) scene.remove(avatar.root); avatar = a; scene.add(a.root); a.propsM ||= measureRig(a); a.outfit ||= new Outfit(a); a.outfit.key = ''; smooth = new PoseSmoother({ rest: idlePose(a.rest) }); frame(); configureProps(); }
 // ── props (props.mjs): this page runs my hat, glove, mic and books from my own tracking, and sends where they are ──
 const propSpace = new THREE.Group(); scene.add(propSpace);
 const props = { sim: new PropSim(), view: new PropView(propSpace, { gearUrl: id => uploadedVrmUrl(link, id) }), hands: { left: null, right: null }, sentAt: 0 };
@@ -62,7 +63,7 @@ function configureProps() {
   const { cfg, i, gear } = propsFor(), m = avatar?.propsM || null;
   loadCoverDescs(cfg?.books || []);
   props.view.setup(cfg, i, gear, m);
-  if (m) props.sim.configure(cfg?.on ? cfg.seats?.[i] : null, cfg?.on ? boxBooks(cfg, i) : [], m);
+  if (m) props.sim.configure(cfg?.on ? cfg.seats?.[i] : null, cfg?.on ? boxBooks(cfg, i) : [], m, gear || []);
   paintBooks();
 }
 function frame() {
@@ -165,12 +166,13 @@ function render(now) {
     bones = applyMove(bones, mv);
     avatar.setPose(bones);
     avatar.setExpressions(exprSmooth.update(latest?.expr || null, now));
+    { const { cfg, i, gear } = propsFor(); avatar.outfit?.apply(cfg?.seats?.[i]?.look || {}, liveLook(cfg?.on ? cfg.seats?.[i] : null, gear, props.lastWire)); }
     avatar.update(dt);
     const root = latest?.root;
     avatar.root.position.lerp(rootTarget.set(root?.x || 0, root?.y || 0, root?.z || 0), 0.2);
     if (avatar.propsM) {
-      props.sim.step(avatar, props.hands, dt, now, id => props.view.boxOf(id));
-      const d = props.sim.wire(now);
+      props.sim.step(avatar, props.hands, dt, now, id => props.view.boxOf(id), id => props.view.mountOf(id));
+      const d = props.sim.wire(now); props.lastWire = d.p;
       props.view.draw(avatar, d.p, false, d.n);
       if (d.n !== props.shownNext) { props.shownNext = d.n; paintBooks(); }
       if (now - props.sentAt >= 50 && d.p.length) {
@@ -280,6 +282,14 @@ function paintStage() {
 }
 // ── props: what each host has, models from Codex, and the books on the counters ──
 const KIND_LABEL = { hat: 'Hat', glove: 'Glove', mic: 'Mic' };
+const LOOK_LABELS = {
+  top: [['', 'Mana hoodie'], ['Mana-Mariners', 'Mana · Mariners colors · WARNER 24'], ['Mana-Seahawks', 'Mana · Seahawks colors · WARNER 24'], ['Mana-Kraken', 'Mana · Kraken colors · WARNER 24'],
+    ['Griffey24', 'Griffey 24 (official)'], ['Lynch24', 'Lynch 24 (official)'], ['Kraken', 'Kraken (official)']],
+  hat: [['', 'Mana cap'], ['CapMariners', 'Mariners cap'], ['CapSeahawks', 'Seahawks cap'], ['CapKraken', 'Kraken cap'], ['CapSonics', 'Sonics cap'], ['NoHat', 'No hat']],
+  left: [['', 'Hand'], ['Gauntlet', 'Gauntlet']],
+  right: [['', 'Hand'], ['Mic', 'Holding the mic']],
+};
+const LOOK_KEYS = Object.keys(LOOK_LABELS);
 function paintProps() {
   if (!lastAv || !$('pr-on')) return;
   const pr = { ...PROPS_DEFAULTS, ...(lastAv.props || {}) }, gear = allGear(lastAv.gear || []), busy = document.activeElement;
@@ -294,13 +304,18 @@ function paintProps() {
       el.value = s[k] || '';
     });
     put('pr-hand' + i, el => { el.value = s.hand === 'l' ? 'l' : 'r'; });
+    for (const k of LOOK_KEYS) put('lk-' + k + i, el => {
+      if (!el.options.length) el.replaceChildren(...LOOK_LABELS[k].map(([v, t]) => new Option(t, v)));
+      el.value = s.look?.[k] || '';
+    });
   }
   paintBooks();
 }
 function saveProps(extra = {}) {
   if (!lastAv) return;
   const next = { on: $('pr-on').checked, counter: $('pr-counter').checked,
-    seats: [0, 1].map(i => ({ hat: $('pr-hat' + i).value, glove: $('pr-glove' + i).value, hand: $('pr-hand' + i).value, mic: $('pr-mic' + i).value })), ...extra };
+    seats: [0, 1].map(i => ({ hat: $('pr-hat' + i).value, glove: $('pr-glove' + i).value, hand: $('pr-hand' + i).value, mic: $('pr-mic' + i).value,
+      look: Object.fromEntries(LOOK_KEYS.map(k => [k, $('lk-' + k + i).value])) })), ...extra };
   if (control({ action: 'settings', avatar: { props: next } })) status('Props saved to the show.');
 }
 // The book box: this week's FOC books (the store's public preorder list). Everything loaded goes in my box; tap a
@@ -343,7 +358,7 @@ async function loadBooks() {
 }
 function bindProps() {
   if (!$('pr-on')) return;
-  for (const id of ['pr-on', 'pr-counter', 'pr-hat0', 'pr-glove0', 'pr-hand0', 'pr-mic0', 'pr-hat1', 'pr-glove1', 'pr-hand1', 'pr-mic1']) $(id).addEventListener('change', () => saveProps());
+  for (const id of ['pr-on', 'pr-counter', 'pr-hat0', 'pr-glove0', 'pr-hand0', 'pr-mic0', 'pr-hat1', 'pr-glove1', 'pr-hand1', 'pr-mic1', ...[0, 1].flatMap(i => LOOK_KEYS.map(k => 'lk-' + k + i))]) $(id).addEventListener('change', () => saveProps());
   $('pr-reset').onclick = () => { const { cfg, i } = propsFor(); props.sim.reset(cfg?.on ? cfg.seats?.[i] : null); status('Your props are back where they start.'); };
   $('bk-load').onclick = loadBooks;
   $('bk-clear').onclick = () => saveProps({ books: loadBox(lastAv?.props?.books || [], [], myIndex()) });
@@ -356,7 +371,7 @@ function bindProps() {
     const kind = $('gear-kind').value, name = picked.name.replace(/\.[^.]+$/, '');
     $('gear-up').disabled = true; status('Uploading ' + picked.name + '…');
     try {
-      const d = await uploadGear(link, picked, name, kind); follow(d.avatar);
+      const d = await uploadGear(link, picked, name, kind, $('gear-fit')?.checked ? 'rig' : ''); follow(d.avatar);
       status(name + ' is in the ' + KIND_LABEL[kind].toLowerCase() + ' list. Pick it for a host above.');
     } catch (e) { status('Upload failed: ' + e.message, true); }
     finally { $('gear-up').disabled = false; }

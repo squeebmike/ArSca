@@ -18,6 +18,7 @@
 //   book  -- origin at the centre, front cover toward +Z, top toward +Y
 import * as THREE from '../../assets/vendor/three-0.160.0.module.min.js';
 import { allGear, boxBooks, BOOKS_OUT } from './props-config.mjs';
+import { hasWardrobe } from './outfits.mjs';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const Q = () => new THREE.Quaternion();
@@ -77,7 +78,8 @@ export function measureRig(rig) {
   // The book box: on the counter to the host's right (screen left), opening up, books standing in it facing the camera.
   const bookBox = { c: V(-0.22 * k, counterY, 0.27 * k), w: 0.2 * k, h: 0.15 * k, d: 0.12 * k };
   root.position.copy(keep);
-  return { k, top, headW, handLen: (handLen('left') + handLen('right')) / 2, counterY, counter: { x: 0.36 * k, z0: 0.02 * k, z1: 0.46 * k }, hatRel, gloveRel, home, box: bookBox };
+  // rigFit: this character is the one a "made for my avatar" model was built on, so such models go on as modelled.
+  return { k, top, headW, handLen: (handLen('left') + handLen('right')) / 2, counterY, counter: { x: 0.36 * k, z0: 0.02 * k, z1: 0.46 * k }, hatRel, gloveRel, home, box: bookBox, rigFit: hasWardrobe(rig) };
 }
 
 // Rough boxes (local, metres at k=1) until the real model has loaded and been measured.
@@ -92,9 +94,10 @@ const corners = b => [0, 1, 2, 3, 4, 5, 6, 7].map(i => V(i & 1 ? b.max.x : b.min
 // ── one host's props, run on their Avatar Studio page ──
 export class PropSim {
   constructor() { this.items = new Map(); this.grip = { l: new Grip(), r: new Grip() }; this.hold = { l: null, r: null }; this.hist = { l: [], r: [] }; this.m = null; this.key = ''; this.box = []; this.next = -1; this.outSeq = 0; }
-  // seatCfg: { hat, glove, hand, mic } from the room; box: this host's box, boxBooks() order; m: measureRig().
-  configure(seatCfg, box, m) {
-    this.lastBox = box; this.box = box || [];
+  // seatCfg: { hat, glove, hand, mic } from the room; box: this host's box, boxBooks() order; m: measureRig();
+  // gear: the uploaded models list (for which ones were made for this avatar).
+  configure(seatCfg, box, m, gear = this.gear || []) {
+    this.lastBox = box; this.box = box || []; this.gear = gear; this.seatCfg = seatCfg;
     const want = new Map();
     if (seatCfg?.hat) want.set('hat', 'hat:' + seatCfg.hat);
     if (seatCfg?.glove) want.set('glove', 'glove:' + seatCfg.glove + ':' + seatCfg.hand);
@@ -107,6 +110,13 @@ export class PropSim {
     }
     for (const [id, key] of want) if (!this.items.has(id)) this.items.set(id, this.start(id, key, seatCfg));
     if (!this.box.some(b => b.i === this.next)) this.next = this.box.find(b => !this.items.has('b' + b.i))?.i ?? -1;
+  }
+  // A model made for this avatar (Codex's pack, uploaded as "made for my avatar"), on the avatar it was made for.
+  rigFit(id) { const want = this.seatCfg?.[id]; return !!(this.m?.rigFit && want && allGear(this.gear).find(g => g.id === want)?.fit === 'rig'); }
+  // mountOf(id) -> its modelled spot relative to the bone (PropView.mountOf), once loaded.
+  applyMounts(mountOf) {
+    this.mountOf = mountOf;
+    for (const it of this.items.values()) if (it.auto && this.rigFit(it.id)) { const mt = mountOf?.(it.id); if (mt) { it.rel = mt.clone(); it.auto = false; } }
   }
   drop(id) { this.items.delete(id); for (const s of ['l', 'r']) if (this.hold[s] === id) this.hold[s] = null; }
   // The book that comes out of the box next (tap a cover in Avatar Studio).
@@ -121,8 +131,9 @@ export class PropSim {
   overBox(p) { const b = this.m.box, s = 0.05 * this.m.k; return Math.abs(p.x - b.c.x) < b.w / 2 + s && Math.abs(p.z - b.c.z) < b.d / 2 + s && p.y > b.c.y - s && p.y < b.c.y + b.h + 0.2 * this.m.k; }
   start(id, key, seatCfg) {
     const m = this.m;
-    if (id === 'hat') return { id, key, mode: 'H', rel: m.hatRel.clone() };
-    if (id === 'glove') { const s = seatCfg?.hand === 'l' ? 'l' : 'r'; return { id, key, mode: s === 'l' ? 'L' : 'R', rel: m.gloveRel[s].clone() }; }
+    // auto: still where it started, so it moves to the model's own spot once that model has loaded (applyMounts).
+    if (id === 'hat') return { id, key, mode: 'H', rel: m.hatRel.clone(), auto: true };
+    if (id === 'glove') { const s = this.rigFit('glove') ? 'l' : seatCfg?.hand === 'l' ? 'l' : 'r'; return { id, key, mode: s === 'l' ? 'L' : 'R', rel: m.gloveRel[s].clone(), auto: true }; }
     return this.loose({ id, key }, m.home[id]);
   }
   loose(it, mat) { Object.assign(it, { mode: 'F', rel: mat.clone(), vel: V(), ang: V(), still: 0, sleep: false, outAt: 0 }); return it; }
@@ -131,8 +142,9 @@ export class PropSim {
 
   // One frame, after the avatar has been posed and updated. hands: { left, right } tracker hand points (the same
   // sides the solver uses); boxOf(id) -> local Box3 of that prop as drawn.
-  step(rig, hands, dt, now, boxOf = id => defaultBox(id, this.m?.k || 1)) {
+  step(rig, hands, dt, now, boxOf = id => defaultBox(id, this.m?.k || 1), mountOf = null) {
     const m = this.m; if (!m || !rig) return;
+    if (mountOf) this.applyMounts(mountOf);
     const parent = rig.root.parent; if (parent) parent.updateWorldMatrix(true, false); rig.root.updateMatrixWorld(true);
     const inv = parent ? parent.matrixWorld.clone().invert() : M();
     const bone = n => slotMatrix(rig, n, inv) || M();
@@ -163,7 +175,10 @@ export class PropSim {
     if (!best) return;
     for (const o of ['l', 'r']) if (this.hold[o] === best.id) this.hold[o] = null;
     const now = slotOf(best), hand = B[s === 'l' ? 'L' : 'R'];
-    best.mode = s === 'l' ? 'L' : 'R'; best.rel = hand.clone().invert().multiply(now); best.vel = V(); best.ang = V();
+    best.mode = s === 'l' ? 'L' : 'R'; best.rel = hand.clone().invert().multiply(now); best.vel = V(); best.ang = V(); best.auto = false;
+    // A mic made for this avatar's right hand snaps into the grip it was modelled in.
+    const grip = best.id === 'mic' && s === 'r' && this.rigFit('mic') && this.mountOf?.('mic');
+    if (grip) best.rel = grip.clone();
     this.hold[s] = best.id;
   }
   // A closed hand at the box's opening with nothing else nearby: the next book comes out, cover toward the camera.
@@ -189,7 +204,8 @@ export class PropSim {
     const now = slotOf(it), m = this.m;
     if (id === 'hat') {
       // Let go of it on your head and it stays on, tilted or turned however you set it down.
-      const top = V().setFromMatrixPosition(B.H.clone().multiply(m.hatRel)), at = V().setFromMatrixPosition(now);
+      const seat = (this.rigFit('hat') && this.mountOf?.('hat')) || m.hatRel;
+      const top = V().setFromMatrixPosition(B.H.clone().multiply(seat)), at = V().setFromMatrixPosition(now);
       if (at.distanceTo(top) < 0.13 * m.k) { now.setPosition(top); it.mode = 'H'; it.rel = B.H.clone().invert().multiply(now); return; }
     }
     // A book let go over the box goes back in.
@@ -323,7 +339,7 @@ export class PropView {
   // space: what the avatar stands in (slot group or scene); gearUrl(id) -> Promise<blob URL> for uploaded models.
   constructor(space, { gearUrl = null } = {}) {
     this.space = space; this.gearUrl = gearUrl; this.objs = new Map(); this.key = ''; this.counter = null; this.m = null;
-    this.shown = new Map(); this.boxes = new Map(); this.books = []; this.box = null; this.next = -2;
+    this.shown = new Map(); this.boxes = new Map(); this.mounts = new Map(); this.books = []; this.box = null; this.next = -2;
   }
   // props: the room's props settings; slot: 0 or 1; gear: uploaded models list; m: measureRig() for this character.
   setup(props, slot, gear, m) {
@@ -345,7 +361,8 @@ export class PropView {
     if (box.length) { this.box = boxModel(m); this.space.add(this.box); }
     for (const [id, v] of want) if (!this.objs.has(id)) this.make(id, v, gear, m);
   }
-  unmake(id) { const o = this.objs.get(id); if (o) o.outer.removeFromParent(); this.objs.delete(id); this.boxes.delete(id); this.shown.delete(id); }
+  unmake(id) { const o = this.objs.get(id); if (o) o.outer.removeFromParent(); this.objs.delete(id); this.boxes.delete(id); this.shown.delete(id); this.mounts.delete(id); }
+  mountOf(id) { return this.mounts.get(id) || null; }
   // The front book in the box shows the next cover.
   showNext(n) {
     if (!this.box || n === this.next) return; this.next = n;
@@ -358,9 +375,21 @@ export class PropView {
     const o = { key: v, outer, fit }; this.objs.set(id, o);
     (this.space.parent || this.space).add(outer);
     const kind = kindOf(id), gid = kind === 'glove' ? v.split(':')[0] : v;
-    const place = model => {
+    const asModelled = !!(m.rigFit && allGear(gear).find(x => x.id === gid)?.fit === 'rig');
+    const place = (model, real = false) => {
       if (this.objs.get(id) !== o) return;
       fit.clear();
+      if (real && asModelled) {
+        // Made for this avatar: modelled in the bone's own space. Keep its size; its origin moves to the bottom middle
+        // (a hat) or the middle (anything else), and that spot relative to the bone is where it goes on.
+        fit.scale.set(1, 1, 1);
+        const b0 = new THREE.Box3().setFromObject(model), c = b0.getCenter(V()); if (kind === 'hat') c.y = b0.min.y;
+        model.position.sub(c); const wrap = new THREE.Group(); wrap.add(model);
+        this.mounts.set(id, M().makeTranslation(c.x, c.y, c.z));
+        const b = new THREE.Box3().setFromObject(wrap); fit.add(wrap);
+        if (!b.isEmpty()) this.boxes.set(id, b);
+        return;
+      }
       const size = new THREE.Box3().setFromObject(model).getSize(V());
       const s = kind === 'hat' ? (m.headW * 1.12) / Math.max(1e-3, size.x)
         : kind === 'glove' ? (m.handLen * 1.45) / Math.max(1e-3, size.x)
@@ -377,7 +406,7 @@ export class PropView {
       place(builtinModel({ hat: 'cap', glove: 'gauntlet', mic: 'mic' }[kind])); // stand-in while the real one loads
       const g = allGear(gear).find(x => x.id === gid);
       if (g && this.gearUrl) Promise.all([this.gearUrl(gid), import('../../assets/vendor/three-addons/GLTFLoader.js')])
-        .then(([url, { GLTFLoader }]) => new GLTFLoader().loadAsync(url)).then(gltf => place(gltf.scene)).catch(() => { /* keep the stand-in */ });
+        .then(([url, { GLTFLoader }]) => new GLTFLoader().loadAsync(url)).then(gltf => place(gltf.scene, true)).catch(() => { /* keep the stand-in */ });
     }
   }
   boxOf(id) { return this.boxes.get(id) || defaultBox(id, this.m?.k || 1); }

@@ -52,7 +52,7 @@ async function gearUpload(request,deps,url,room,storeId,bucket) {
   const id='gr-'+[...crypto.getRandomValues(new Uint8Array(8))].map(b=>b.toString(16).padStart(2,'0')).join('');
   await bucket.put(gearKey(storeId,id),bytes,{httpMetadata:{contentType:'model/gltf-binary'}});
   try {
-    const r=await room.addAvatarGear({id,name:String(url.searchParams.get('name')||'').slice(0,40),kind});
+    const r=await room.addAvatarGear({id,name:String(url.searchParams.get('name')||'').slice(0,40),kind,fit:url.searchParams.get('fit')==='rig'?'rig':''});
     for (const old of r.dropped||[]) await bucket.delete(gearKey(storeId,old)).catch(()=>{});
     return deps.json({ok:true,id,avatar:r.avatar});
   } catch {

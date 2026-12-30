@@ -30,9 +30,9 @@ export async function uploadVrm({ worker, store, token }, seat, file, name) {
   return d;
 }
 // Upload a hat / glove / mic model (.glb, from Codex) to the props list; resolves to { id, avatar } from the room.
-export async function uploadGear({ worker, store, token }, file, name, gear) {
+export async function uploadGear({ worker, store, token }, file, name, gear, fit = '') {
   const u = new URL('/live-studio/avatar-file', worker);
-  u.search = new URLSearchParams({ store_id: store, kind: 'gear', gear, name: name || '' }).toString();
+  u.search = new URLSearchParams({ store_id: store, kind: 'gear', gear, name: name || '', ...(fit === 'rig' ? { fit } : {}) }).toString();
   const r = await fetch(u, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/octet-stream' }, body: file });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || !d.ok) throw new Error(d.error || 'upload failed (' + r.status + ')');

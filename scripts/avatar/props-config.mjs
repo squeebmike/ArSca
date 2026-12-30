@@ -23,7 +23,19 @@ export const BOX_HOST1 = 1, BOX_HOST2 = 2;
 // Covers come from the publisher's image server or this store's own cover copies (both send CORS headers).
 export const BOOK_HOSTS = ['images.penguinrandomhouse.com', 'still-resonance-4f87.swarnerauto.workers.dev'];
 
-const seatDefaults = () => ({ hat: '', glove: '', hand: 'r', mic: '' });
+// A character with its own wardrobe (outfits.mjs): which built-in hat, top and hand pieces to show. '' = its own default.
+export const LOOK_OPTIONS = {
+  hat: ['', 'CapMariners', 'CapSeahawks', 'CapKraken', 'CapSonics', 'NoHat'],
+  top: ['', 'Griffey24', 'Lynch24', 'Kraken', 'Mana-Mariners', 'Mana-Seahawks', 'Mana-Kraken'],
+  left: ['', 'Gauntlet'],
+  right: ['', 'Mic'],
+};
+export function cleanLook(look) {
+  const out = {};
+  for (const [k, list] of Object.entries(LOOK_OPTIONS)) out[k] = list.includes(look?.[k]) ? look[k] : '';
+  return out;
+}
+const seatDefaults = () => ({ hat: '', glove: '', hand: 'r', mic: '', look: cleanLook({}) });
 export const PROPS_DEFAULTS = { on: true, counter: true, seats: [seatDefaults(), seatDefaults()], books: [] };
 
 export const allGear = (gear = []) => [...BUILTIN_GEAR, ...(Array.isArray(gear) ? gear : [])];
@@ -49,7 +61,7 @@ export function cleanPropsConfig(input, prev = PROPS_DEFAULTS, gear = []) {
   out.seats = prevSeats.map((ps, i) => {
     const s = { ...seatDefaults(), ...ps, ...(input.seats?.[i] || {}) };
     for (const k of PROP_KINDS) { s[k] = String(s[k] ?? ''); if (!gearOk(s[k], k, gear)) throw new Error('Prop not found: ' + s[k].slice(0, 30)); }
-    return { hat: s.hat, glove: s.glove, hand: s.hand === 'l' ? 'l' : 'r', mic: s.mic };
+    return { hat: s.hat, glove: s.glove, hand: s.hand === 'l' ? 'l' : 'r', mic: s.mic, look: cleanLook({ ...(ps?.look || {}), ...(input.seats?.[i]?.look || {}) }) };
   });
   const books = 'books' in input ? (Array.isArray(input.books) ? input.books : []) : (p.books || []);
   const seen = new Set();
@@ -76,7 +88,8 @@ export function toggleBox(books = [], img, slot = 0, on = true, add = null) {
 
 // An uploaded model joins the gear list; past 16 the oldest one nobody has on is dropped. Returns { gear, dropped }.
 export function addGear(gear = [], entry, props = PROPS_DEFAULTS) {
-  const list = [...(gear || []), { id: entry.id, name: text(entry.name, 40) || 'Model', kind: PROP_KINDS.includes(entry.kind) ? entry.kind : 'hat' }];
+  // fit 'rig': made for this host's own avatar (Codex's pack) -- mounted at the bone exactly as modelled, not resized.
+  const list = [...(gear || []), { id: entry.id, name: text(entry.name, 40) || 'Model', kind: PROP_KINDS.includes(entry.kind) ? entry.kind : 'hat', ...(entry.fit === 'rig' ? { fit: 'rig' } : {}) }];
   const used = new Set((props?.seats || []).flatMap(s => PROP_KINDS.map(k => s?.[k])));
   const dropped = [];
   while (list.length > MAX_GEAR) {
