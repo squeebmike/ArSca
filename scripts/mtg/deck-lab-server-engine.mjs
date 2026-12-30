@@ -1861,6 +1861,8 @@ export function createDeckLabServerEngine(){
   // Commander batch 18: "[you ]sacrifice another creature" / "sacrifice a creature other than CARDNAME" (Demonic Taskmaster, Morkrut Necropod, Disciple of Bolas-less).
   if(m=/^(?:you )?sacrifice (?:another (.+)|an? (.+?) other than CARDNAME)$/i.exec(t)){const target=permanentTarget((m[1]||m[2]).replace(/\b(creatures|lands|artifacts|enchantments|permanents)\b/gi,w=>w.slice(0,-1)));
    if(target){const spec=JSON.parse(target.slice(12));return {e:{t:'edict',ts:['permanent'],spec:{...spec,other:true},n:1,who:'self'}};}}
+  // Commander batch 34: bare "sacrifice a Goblin / a permanent / two lands" -- the "you sacrifice" reading (Greater Harvester, Puppet Conjurer).
+  if(!effect.noBareSac&&(m=/^sacrifice ((?:an?|one|two|three|four|five) .+)$/i.exec(t))&&!/\b(?:CARDNAME|it|this|unless|if|then|and|or|at random)\b/.test(m[1])){effect.noBareSac=true;let r=null;try{r=effect('you sacrifice '+m[1]);}finally{effect.noBareSac=false;}if(r&&!r.target)return r;}
   if(m=/^(each opponent|each player|target opponent|target player|that player|you) sacrifices? (an?|one|two|three|four|five|\d+) (.+?)(?: of their choice)?$/i.exec(t)){
    const who=m[1].toLowerCase(),noun=m[3].replace(/\b(creatures|lands|artifacts|enchantments|permanents|planeswalkers|tokens)\b/gi,w=>w.slice(0,-1));
    const target=permanentTarget(noun),n=num(m[2]);

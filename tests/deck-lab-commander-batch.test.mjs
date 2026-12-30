@@ -454,3 +454,11 @@ console.log('Reveal a Dragon = behold');
   assert.equal(s.players[1].life,16);assert.equal(s.players[0].life,24,'gained the 4 lost');
   console.log('Life lost this way');
 }
+// ── Batch 34: bare "sacrifice a Goblin" (Puppet Conjurer-style upkeep) ──
+{
+  const pc=card('Goblin Boss','Creature — Goblin','When Goblin Boss enters, sacrifice a Goblin.',{power:'2',toughness:'2',mana_cost:'{1}',cmc:1});auto(pc);
+  const {s,put,resolve}=table();put(0,card('Wastes','Basic Land','({T}: Add {C}.)'));const g=put(0,card('Goblin Grunt','Creature — Goblin','',{power:'1',toughness:'1'}));put(0,card('Bear','Creature — Bear','',{power:'2',toughness:'2'}));
+  const h=put(0,pc,'hand');E.cast(s,0,h.id);resolve();for(let k=0;k<5&&s.pending;k++)E.lookDone(s,s.pending.controller,[g.id]);
+  const goblins=s.players[0].field.filter(f=>/Goblin/.test(f.type_line||''));assert.equal(goblins.length,1,'one Goblin sacrificed');assert(s.players[0].field.some(f=>f.name==='Bear'),'non-Goblin stays');
+  console.log('Bare sacrifice a Goblin');
+}
