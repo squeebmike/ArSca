@@ -442,7 +442,7 @@ assert.equal(E.support(spell('Shatter Theirs','{1}{R}','Destroy target artifact 
 {const s=table();const duel=put(s,0,creature('Duelist','{1}{R}',3,3,'This creature can’t be blocked by more than one creature.'));const b1=put(s,1,creature('Elf','{G}',1,1)),b2=put(s,1,creature('Elf','{G}',1,1));
  s.phase='attack';E.attack(s,0,[duel.id]);both(s);assert.throws(()=>E.block(s,1,{[duel.id]:[b1.id,b2.id]}),/more than one/);}
 {const s=table();lands(s,0,plains,1);const h=put(s,0,creature('Brave Squire','{W}',1,1,'Heroic — Whenever you cast a spell that targets this creature, put a +1/+1 counter on this creature.'));const g=put(s,0,spell('Blessing','{W}','Target creature gets +1/+1 until end of turn.'),'hand');
- E.cast(s,0,g.id,h.id);both(s);assert.equal(E.pw(h),3);}
+ E.cast(s,0,g.id,h.id);assert.equal(s.stack.length,2,'heroic uses the stack');both(s);both(s);assert.equal(E.pw(h),3);}
 // "X and Y": two readable effects joined by "and".
 {const sp=spell('Lucky Find','{2}{R}','Draw two cards and create a Treasure token.','Sorcery');assert.deepEqual(E.support(sp).effects.map(e=>e.t),['draw','artifactTokens']);}
 // SPREE: each chosen mode adds its cost.
