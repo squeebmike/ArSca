@@ -69,3 +69,15 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   assert(s.players[0].hand.includes(elf),'the other creature goes back');assert(s.players[0].field.some(c=>c.id===w.id),'itself stays');
   console.log("Yarok's Wavecrasher: returns another creature, keeps itself");
 }
+// ── Batch 2: Blood Feud (two creatures fight), Mental Agony (discard + life loss) ──
+{
+  const feud=card('Blood Feud','Sorcery','Target creature fights another target creature.');auto(feud);
+  const {s,put,resolve}=table();const big=put(1,card('Ogre','Creature — Ogre','',{power:'4',toughness:'4'}));const small=put(1,card('Elf','Creature — Elf','',{power:'1',toughness:'1'}));
+  const f=put(0,feud,'hand');E.cast(s,0,f.id,[big.id,small.id]);resolve();
+  assert(!s.players[1].field.includes(small),'the 1/1 dies');assert(s.players[1].field.includes(big),'the 4/4 lives');assert.equal(big.damage,1);
+  const agony=card('Mental Agony','Sorcery','Target player discards two cards and loses 2 life.');auto(agony);
+  const t=table();for(const n of ['A','B','C'])t.put(1,card(n,'Instant','Draw a card.'),'hand');const life=t.s.players[1].life;
+  const m=t.put(0,agony,'hand');E.cast(t.s,0,m.id,'player1');t.resolve();if(t.s.pending)E.lookDone(t.s,t.s.pending.controller??1,t.s.pending.ids.slice(0,2));t.resolve();
+  assert.equal(t.s.players[1].hand.length,1);assert.equal(t.s.players[1].life,life-2);
+  console.log('Blood Feud and Mental Agony');
+}

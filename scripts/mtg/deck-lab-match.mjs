@@ -618,6 +618,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   }
   if(/^(?:enchanted|equipped) creature fights up to one target creature an opponent controls$/i.test(t))
    return {e:{t:'fight',both:true,attachmentFight:true},target:'creature-opp',optional:true};
+  // Commander batch 2 (2026-12-30): Blood Feud, Clash of Titans -- any two different creatures fight.
+  if(/^target creature fights (?:another target|target other) creature$/i.test(t))return {e:{t:'fight',both:true},target:['creature','creature']};
   if(/^target creature you control fights target creature (?:you don['’]t control|an opponent controls)$/i.test(t))return {e:{t:'fight',both:true},target:['creature-own','creature-opp']};
   // "Another target creature you control fights up to one target creature an opponent controls." (2026-12-16)
   if(m=/^(?:(another )target creature|target (?:(other) )?creature) you control fights (up to one )?target creature (?:you don['’]t control|an opponent controls)$/i.exec(t)){m[1]=m[1]||m[2];m[2]=m[3];}
@@ -2316,6 +2318,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Spiteful Blow, Fumarole-style "Destroy target creature and target land.": read as two sentences.
   {const m=/^(Destroy|Exile|Tap|Untap) target ([a-z]+(?: [a-z]+)?) and target ([a-z]+(?: [a-z]+)?)\.$/.exec(text);
    if(m&&m[2]!==m[3]){const r=effects(m[1]+' target '+m[2]+'. '+m[1]+' target '+m[3]+'.');if(r&&r.kind!=='manual'&&Array.isArray(r.target)&&r.target.length===2)return r;}}
+  // Commander batch 2: Mental Agony, Davriel's Shadowfugue -- "Target player discards N cards and loses M life."
+  {const m=/^Target player discards (a card|\w+ cards) and loses (\d+) life\.$/.exec(text);
+   const a=m&&effects('Target player discards '+m[1]+'.'),b=m&&effects('Target player loses '+m[2]+' life.');
+   if(a&&b&&a.target==='player'&&b.target==='player')return {target:'player',effects:[...a.effects,...b.effects]};}
   // Rallying Roar, Rally to Battle: "Creatures you control get +N/+N until end of turn. Untap them."
   {const m=/^(Creatures you control get \+\d+\/\+\d+ until end of turn\.) Untap them\.$/i.exec(text);
    if(m){const a=effects(m[1]),b=effects('Untap all creatures you control.');if(a&&b&&!a.target&&!b.target)return {target:null,effects:[...a.effects,...b.effects]};}}
