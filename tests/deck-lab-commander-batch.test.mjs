@@ -462,3 +462,15 @@ console.log('Reveal a Dragon = behold');
   const goblins=s.players[0].field.filter(f=>/Goblin/.test(f.type_line||''));assert.equal(goblins.length,1,'one Goblin sacrificed');assert(s.players[0].field.some(f=>f.name==='Bear'),'non-Goblin stays');
   console.log('Bare sacrifice a Goblin');
 }
+// ── Batch 35: "Reveal the top four... Put all Goblin cards revealed this way into your hand" (Goblin Ringleader) ──
+{
+  const gr=card('Goblin Ringleader','Creature — Goblin','Haste\nWhen Goblin Ringleader enters, reveal the top four cards of your library. Put all Goblin cards revealed this way into your hand and the rest on the bottom of your library in any order.',{power:'2',toughness:'1',mana_cost:'{3}{R}',cmc:4});auto(gr);
+  const {s,put,resolve}=table();for(let i=0;i<4;i++)put(0,card('Mountain','Basic Land — Mountain','({T}: Add {R}.)'));
+  s.players[0].library.length=0;
+  for(const [n,t] of [['Gob A','Creature — Goblin'],['Elf','Creature — Elf'],['Gob B','Creature — Goblin'],['Rock','Artifact'],['Deep','Instant']])put(0,card(n,t,''),'library');
+  const h=put(0,gr,'hand');E.cast(s,0,h.id);resolve();
+  for(let k=0;k<5&&s.pending;k++)E.lookDone(s,s.pending.controller,s.pending.ids);
+  const names=s.players[0].hand.map(c=>c.name).sort();assert.deepEqual(names,['Gob A','Gob B']);
+  assert.equal(s.players[0].library[0].name,'Deep','unrevealed card stays on top');assert.equal(s.players[0].library.length,3);
+  console.log('Reveal top N, take all of a type');
+}

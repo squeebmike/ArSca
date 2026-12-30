@@ -1861,6 +1861,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Commander batch 18: "[you ]sacrifice another creature" / "sacrifice a creature other than CARDNAME" (Demonic Taskmaster, Morkrut Necropod, Disciple of Bolas-less).
   if(m=/^(?:you )?sacrifice (?:another (.+)|an? (.+?) other than CARDNAME)$/i.exec(t)){const target=permanentTarget((m[1]||m[2]).replace(/\b(creatures|lands|artifacts|enchantments|permanents)\b/gi,w=>w.slice(0,-1)));
    if(target){const spec=JSON.parse(target.slice(12));return {e:{t:'edict',ts:['permanent'],spec:{...spec,other:true},n:1,who:'self'}};}}
+  // Commander batch 35: a bare second-person clause ("discard two cards", "lose 2 life", "mill a card") -- the "you X" reading.
+  if(!effect.noBareYou&&/^(?:discard|lose|gain|mill|draw|scry|surveil|create|investigate|proliferate|exile the top|put the top|return)\b/i.test(t)){effect.noBareYou=true;let r=null;try{r=effect('you '+t);}finally{effect.noBareYou=false;}if(r)return r;}
   // Commander batch 34: bare "sacrifice a Goblin / a permanent / two lands" -- the "you sacrifice" reading (Greater Harvester, Puppet Conjurer).
   if(!effect.noBareSac&&(m=/^sacrifice ((?:an?|one|two|three|four|five) .+)$/i.exec(t))&&!/\b(?:CARDNAME|it|this|unless|if|then|and|or|at random)\b/.test(m[1])){effect.noBareSac=true;let r=null;try{r=effect('you sacrifice '+m[1]);}finally{effect.noBareSac=false;}if(r&&!r.target)return r;}
   if(m=/^(each opponent|each player|target opponent|target player|that player|you) sacrifices? (an?|one|two|three|four|five|\d+) (.+?)(?: of their choice)?$/i.exec(t)){
@@ -2313,6 +2315,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(to){let own=null,r=null;effects.noTargetOpp=true;try{own=effects(text);if(!own||own.kind==='manual')r=effects('Target player '+to[1]);}finally{effects.noTargetOpp=false;}
     if(own&&own.kind!=='manual')return own;
     if(r&&r.kind!=='manual'&&r.target==='player')return {...r,target:'opponent'};}}
+  // Commander batch 35: Goblin Ringleader, Grave Defiler -- "Reveal the top N cards of your library. Put all X cards revealed this way into your hand and the rest on the bottom of your library in any order / into your graveyard."
+  {const rv=/^[Rr]eveal the top (two|three|four|five|six|seven|\d+) cards of your library\. Put all (.+?) cards? revealed this way into your hand and the rest (on the bottom of your library in any order|into your graveyard)\.$/.exec(text);
+   const spec=rv&&cardSpec(rv[2]+' card');
+   if(rv&&spec&&num(rv[1]))return {target:null,effects:[{t:'topSelection',n:num(rv[1]),max:null,all:true,types:[],spec,shown:true,reveal:true,to:'hand',bottom:/graveyard/.test(rv[3])?'gy':'order'}]};}
   // Commander batch 21: planeswalker deck helpers -- "[You may s]earch your library and/or graveyard for a card named N, reveal it, and put it into your hand. If you search your library this way, shuffle."
   {const nm=/^(?:[Yy]ou may s|[Ss])earch your library and\/or graveyard for a card named (.+?), reveal it, (?:and|then) put it into your hand\. If you search your library this way, shuffle\.$/.exec(text);
    if(nm)return {target:null,effects:[{t:'namedLibOrGrave',name:nm[1]}]};}
