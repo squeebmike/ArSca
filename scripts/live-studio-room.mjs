@@ -92,9 +92,9 @@ export class ManaLiveStudio extends DurableObject {
   hasAvatarUpload(id) { return (this.read().avatarUploads || []).some(c => c.id === id); }
   hasAvatarGear(id) { return (this.read().avatarGear || []).some(c => c.id === id); }
   // A hat, glove or mic model uploaded from Avatar Studio (already in R2): it joins the props list.
-  addAvatarGear({ id, name, kind }) {
+  addAvatarGear({ id, name, kind, fit }) {
     const s = this.read(), now = Date.now();
-    const r = addGear(s.avatarGear, { id, name, kind }, s.avatar.props);
+    const r = addGear(s.avatarGear, { id, name, kind, fit }, s.avatar.props);
     s.avatarGear = r.gear; this.write(s);
     const avatar = this.pubAvatar(s);
     this.broadcast({ type: 'avatar', avatar, serverNow: now });

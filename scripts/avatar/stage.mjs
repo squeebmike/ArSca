@@ -18,6 +18,7 @@ const roster = () => (Array.isArray(avatar.characters) && avatar.characters.leng
 import { HeldItem, cleanHeld } from './held.mjs';
 import { PropView, PropSim, measureRig } from './props.mjs';
 import { cleanPropsWire, boxBooks } from './props-config.mjs';
+import { Outfit, liveLook } from './outfits.mjs';
 
 const $ = id => document.getElementById(id);
 const hash = new URLSearchParams(location.hash.slice(1));
@@ -44,10 +45,16 @@ for (const s of slots) {
   s.props = new PropView(s.group, { gearUrl: id => uploadedVrmUrl({ worker, store, token }, id) });
   s.propStart = new PropSim(); s.propState = null; s.propAt = -Infinity;
 }
+// The outfit picked for a host (outfits.mjs), and what the real props are doing that changes it.
+const lookOf = i => avatar.props?.seats?.[i]?.look || {};
+function liveOf(i, state) {
+  const cfg = avatar.props, seat = cfg?.on ? cfg.seats?.[i] : null;
+  return liveLook(seat, avatar.gear, state);
+}
 function refreshProps(s) {
   const m = s.rig?.propsM || null, cfg = avatar.props;
   s.props.setup(cfg, s.i, avatar.gear, m);
-  if (m) s.propStart.configure(cfg?.on ? cfg.seats?.[s.i] : null, cfg?.on ? boxBooks(cfg, s.i) : [], m);
+  if (m) s.propStart.configure(cfg?.on ? cfg.seats?.[s.i] : null, cfg?.on ? boxBooks(cfg, s.i) : [], m, avatar.gear || []);
 }
 function rigFor(slot, id) {
   if (slot.rigs[id]) return Promise.resolve(slot.rigs[id]);
@@ -71,7 +78,7 @@ function wear(slot, id) {
     if (slot.charId !== id) return;
     if (slot.rig) slot.group.remove(slot.rig.root);
     slot.rig = r; slot.group.add(r.root);
-    r.propsM ||= measureRig(r); refreshProps(slot); slot.propAt = -Infinity;
+    r.propsM ||= measureRig(r); r.outfit ||= new Outfit(r); r.outfit.key = ''; refreshProps(slot); slot.propAt = -Infinity;
     slot.smooth = new PoseSmoother({ rest: idlePose(r.rest) });
     frameShot();
   }).catch(e => note('Could not load ' + id + ': ' + e.message));
@@ -229,13 +236,15 @@ function render(now) {
     bones = applyMove(bones, mv);
     s.rig.setPose(bones);
     s.rig.setExpressions(s.expr.update(r?.expr || null, now));
+    // Where this host's props are (fresh from their studio, or where everything starts), and their outfit to match.
+    const propsFresh = now - s.propAt < 3000;
+    if (!propsFresh) s.propStart.applyMounts(id => s.props.mountOf(id));
+    const pw = propsFresh ? { p: s.propState, n: s.propNext } : s.propStart.wire();
+    s.rig.outfit?.apply(lookOf(s.i), liveOf(s.i, pw.p));
     s.rig.update(dt);
     // Whole body: lean is in the bones; sliding over / standing up moves the character in its spot.
     s.rig.root.position.lerp(s.rootTarget.set(r?.root?.x || 0, r?.root?.y || 0, r?.root?.z || 0), 0.2);
     s.held.update(s.rig, now, !liveSelect());
-    // A seat that has gone quiet for a few seconds: everything shows where it starts.
-    const propsFresh = now - s.propAt < 3000;
-    const pw = propsFresh ? { p: s.propState, n: s.propNext } : s.propStart.wire();
     s.props.draw(liveSelect() ? null : s.rig, pw.p, true, pw.n);
   }
   for (const s of slots) if (!s.rig || !s.group.visible) { s.held.update(null, now, false); s.props.draw(null, null); }

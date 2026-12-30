@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../assets/vendor/three-0.160.0.module.min.js';
 import { PropSim, measureRig, handCurl, Grip, defaultBox } from '../scripts/avatar/props.mjs';
-import { cleanPropsConfig, cleanPropsWire, addGear, boxBooks, loadBox, toggleBox, PROPS_DEFAULTS, cleanBook, BOOKS_OUT } from '../scripts/avatar/props-config.mjs';
+import { cleanPropsConfig, cleanPropsWire, addGear, boxBooks, loadBox, toggleBox, PROPS_DEFAULTS, cleanBook, BOOKS_OUT, cleanLook } from '../scripts/avatar/props-config.mjs';
+import { liveLook, outfitParts } from '../scripts/avatar/outfits.mjs';
 
 // A stand-in skeleton: bones hang straight off the root, so the test can put a hand exactly where it wants.
 function fakeRig() {
@@ -159,4 +160,35 @@ for (let i = 0; i < 16; i++) gear = addGear(gear, { id: 'gr-' + String(i).padSta
 const worn = { seats: [{ hat: 'gr-' + '0'.repeat(16) }, {}] };
 const r = addGear(gear, { id: 'gr-' + 'f'.repeat(16), name: 'new', kind: 'glove' }, worn);
 assert.equal(r.gear.length, 16); assert.deepEqual(r.dropped, ['gr-' + '1'.padStart(16, '0')], 'skips the one being worn');
-console.log('Avatar props: hat off, backwards back on, thrown, landed, picked up; book box pull, set down, put back, next pick; settings and wire checked');
+// Outfits: only known looks are kept; the Mana jerseys sit alongside the official ones; a look survives other changes.
+assert.deepEqual(cleanLook({ top: 'Mana-Kraken', hat: 'CapSonics', left: 'Gauntlet', right: 'Mic' }), { hat: 'CapSonics', top: 'Mana-Kraken', left: 'Gauntlet', right: 'Mic' });
+assert.deepEqual(cleanLook({ top: 'Lynch24', hat: '<script>', left: 'x' }), { hat: '', top: 'Lynch24', left: '', right: '' });
+let lk = cleanPropsConfig({ seats: [{ look: { top: 'Mana-Mariners' } }, {}] }, PROPS_DEFAULTS, []);
+assert.equal(lk.seats[0].look.top, 'Mana-Mariners'); assert.equal(lk.seats[1].look.top, '');
+lk = cleanPropsConfig({ seats: [{ look: { hat: 'NoHat' } }, {}] }, lk, []);
+assert.deepEqual([lk.seats[0].look.top, lk.seats[0].look.hat], ['Mana-Mariners', 'NoHat'], 'a change keeps the rest of the look');
+lk = cleanPropsConfig({ counter: false }, lk, []);
+assert.equal(lk.seats[0].look.top, 'Mana-Mariners');
+// "Made for my avatar" models keep that mark; anything else isn't marked.
+const made = addGear([], { id: 'gr-' + 'a'.repeat(16), name: 'Cap', kind: 'hat', fit: 'rig' }).gear;
+assert.equal(made[0].fit, 'rig');
+assert.equal(addGear([], { id: 'gr-' + 'a'.repeat(16), name: 'Cap', kind: 'hat', fit: 'huge' }).gear[0].fit, undefined);
+// Real props change the outfit: any real hat takes the built-in cap off; a made-for-me mic in the right hand drops the
+// built-in mic, a made-for-me gauntlet on the left hand drops the plain hand.
+const g2 = [...made, { id: 'gr-' + 'b'.repeat(16), name: 'Mic', kind: 'mic', fit: 'rig' }, { id: 'gr-' + 'c'.repeat(16), name: 'G', kind: 'glove', fit: 'rig' }];
+const seatX = { hat: made[0].id, mic: g2[1].id, glove: g2[2].id, hand: 'l' };
+assert.deepEqual(liveLook(seatX, g2, [['mic', 'R'], ['glove', 'L']]), { hatProp: true, gloveLeft: true, micInRight: true });
+assert.deepEqual(liveLook(seatX, g2, [['mic', 'F'], ['glove', 'F']]), { hatProp: true, gloveLeft: false, micInRight: false });
+assert.deepEqual(liveLook({ mic: 'mic' }, g2, [['mic', 'R']]), { hatProp: false, gloveLeft: false, micInRight: false }, 'the stand-in mic has no grip to swap');
+assert.deepEqual(liveLook(null, g2, []), { hatProp: false, gloveLeft: false, micInRight: false });
+assert.deepEqual(outfitParts(fakeRig()), [], 'a character without the wardrobe offers none');
+// A rig with the wardrobe: a made-for-me hat goes on at the spot it was modelled (not the auto-fitted one).
+const wr = fakeRig(); wr.vrm = { expressionManager: { expressionMap: { CapMariners: {}, Griffey24: {}, Mic: {} } } };
+assert.deepEqual(outfitParts(wr), ['CapMariners', 'Griffey24', 'Mic']);
+const wm = measureRig(wr); assert.equal(wm.rigFit, true);
+const ws = new PropSim(); ws.configure({ hat: made[0].id, glove: '', hand: 'r', mic: '' }, [], wm, made);
+const spot = new THREE.Matrix4().makeTranslation(0, 0.18, 0.04);
+ws.step(wr, {}, 0.05, 0, undefined, id => (id === 'hat' ? spot : null));
+const hw = ws.wire(0).p.find(e => e[0] === 'hat');
+assert.deepEqual([hw[1], +hw[2].toFixed(3), +hw[3].toFixed(3), +hw[4].toFixed(3)], ['H', 0, 0.18, 0.04]);
+console.log('Avatar props: hat off, backwards back on, thrown, landed, picked up; book box pull, set down, put back, next pick; settings and wire checked; outfits and made-for-me gear checked');
