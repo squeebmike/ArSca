@@ -304,3 +304,17 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   assert.equal(E.pw(t.s.players[0].field.find(f=>f.id===m.id)),3,'3 lands');
   console.log('Attack pumps: other attackers, defending player');
 }
+// ── Batch 20: "you may have CARDNAME deal ...", "you may sacrifice it. If you do" ──
+{
+  const titan=card('Laccolith Titan','Creature — Beast','Whenever Laccolith Titan becomes blocked, you may have it deal damage equal to its power to target creature. If you do, Laccolith Titan assigns no combat damage this turn.',{power:'6',toughness:'6'});auto(titan);
+  const {s,put,resolve}=table();const t=put(0,titan),b=put(1,card('Wall','Creature — Wall','',{power:'0',toughness:'7'})),v=put(1,card('Victim','Creature — Bear','',{power:'2',toughness:'2'}));
+  s.phase='attack';E.attack(s,0,[t.id]);let blocked=false;
+  for(let k=0;k<40&&s.phase!=='main2';k++){
+   if(s.pending){if(String(s.pending.kind).includes('target')||s.pending.mode==='target')E.targetDone(s,0,v.id);else E.lookDone(s,s.pending.controller,[s.pending.ids?.[0]]);continue;}
+   if(s.phase==='block'&&!blocked){blocked=true;E.block(s,1,{[t.id]:[b.id]});continue;}
+   E.pass(s,s.priority);}
+  assert(!s.players[1].field.some(f=>f.id===v.id),'victim took 6');
+  const wall=s.players[1].field.find(f=>f.id===b.id);assert(wall&&!(wall.damage>0),'no combat damage to the wall');
+  const shrike=card('Impaler Shrike','Creature — Bird','Flying\nWhenever Impaler Shrike deals combat damage to a player, you may sacrifice it. If you do, draw three cards.',{power:'3',toughness:'1'});auto(shrike);
+  console.log('You may have it deal; sacrifice it');
+}

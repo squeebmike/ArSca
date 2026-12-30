@@ -1452,6 +1452,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(/^until end of turn, target creature you control gains indestructible and "Whenever (?:this creature|CARDNAME) is dealt damage, put that many \+1\/\+1 counters on it\."$/i.test(t))return {e:{t:'pump',p:0,q:0,kw:['indestructible','damage-counters'],who:'mine'},target:'creature-own'};
   if(/^target creature can['’]t block CARDNAME this turn$/i.test(t))return {e:{t:'cantBlockSource'},target:'creature'};
   // Restrain, Warning; Sanctum Guardian-style (2026-12-24).
+  // Commander batch 20: Laccolith Titan, Zealot il-Vec; Snapping Thragg, Goblin Arsonist, Spark Mage ("you may have CARDNAME deal ... to target ...").
+  if(/^(?:prevent all combat damage CARDNAME would deal this turn|CARDNAME assigns no combat damage this turn)$/i.test(t))return {e:{t:'pump',p:0,q:0,kw:['no-combat-damage'],self:true}};
   if(m=/^prevent all combat damage that would be dealt by target (attacking |blocking |attacking or blocking )?creature this turn$/i.exec(t))
    return {e:{t:'pump',p:0,q:0,kw:['no-combat-damage']},target:!m[1]?'creature':/or/.test(m[1])?'creature-combat':m[1].trim()==='attacking'?'creature-attacking':'creature-blocking'};
   // Serra Advocate, Angelic Page (2026-12-24).
@@ -1700,7 +1702,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^you may gain (\d+|a|one|two|three|four|five) life$/i.exec(t))return {e:{t:'optionalGain',n:num(m[1])}};
   if(/^you may have target opponent discard a card$/i.test(t))return effect('target opponent discards a card');
   // Alley Grifters, Slate Street Ruffian.
-  if(m=/^defending player discards (a|one|two) cards?$/i.exec(t))return {e:{t:'discard',n:num(m[1]),who:'defending'}};
+  if(m=/^defending player discards (a|one|two|three|four) cards?$/i.exec(t))return {e:{t:'discard',n:num(m[1]),who:'defending'}};
   // Crypt Cobra / Swamp Mosquito; Mardu Blazebringer / Windscouter (2026-12-24).
   if(m=/^defending player gets (a|one|two|three|\d+) poison counters?$/i.exec(t))return {e:{t:'defendPoison',n:num(m[1])}};
   if(m=/^each opponent gets (a|one|two|three|\d+) poison counters?$/i.exec(t))return {e:{t:'oppPoison',n:num(m[1])}};
@@ -2268,6 +2270,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   return null;
  }
  function effects(text){
+  // Commander batch 20: "You may have CARDNAME deal N damage to target X[. If you do, CARDNAME assigns no combat damage this turn]."
+  {const mh=/^[Yy]ou may have CARDNAME deal ([^.]+)\.(?: If you do, (?:CARDNAME assigns no combat damage this turn|prevent all combat damage CARDNAME would deal this turn)\.)?$/.exec(text);
+   if(mh&&(mh[0].includes('If you do')||!effect(mh[0]))){const r=effects('CARDNAME deals '+mh[1]+'.');
+    if(r&&r.kind!=='manual'&&typeof r.target==='string'&&r.effects?.length===1&&r.effects[0].t==='damage'&&!r.optional)
+     return {...r,optional:true,effects:[...r.effects,...(/If you do/.test(text)?[{t:'pump',p:0,q:0,kw:['no-combat-damage'],self:true}]:[])]};}}
   // Commander batch 18: "Sacrifice X. If you can't, Y." (Lord of the Pit, Eldrazi Monument, Ravenous Demon, Infernal Denizen-less)
   {const sc=/^[Ss]acrifice ([^.]+)\. If you can['’]t, ([^.]+\.)$/.exec(text);
    if(sc){const a0=effects('Sacrifice '+sc[1]+'.'),a=a0&&!a0.target&&a0.effects?.length===1?{e:a0.effects[0]}:effect('sacrifice '+sc[1]),b=effects((sc[2][0].toUpperCase()+sc[2].slice(1)).replace(/^Tap CARDNAME and it deals /,'Tap CARDNAME. CARDNAME deals '));
@@ -2982,6 +2989,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    .replace(/^(Return up to (?:two|three) target .+? cards? from your graveyard to your hand), then discard (a card|two cards)\.$/i,'$1. Discard $2.')
    .replace(/(?<!tap or untap )\banother target (creature|nonland permanent|permanent|artifact|Goblin|attacking creature|nonattacking creature)\b(?! card)(?![^"]*"When CARDNAME dies)/g,'target other $1')
    .replace(/\b(destroy target [a-z ]+?) that player controls\b/i,'$1 an opponent controls')
+   .replace(/^((?:You may have )?CARDNAME deals? (?:\d+ damage|damage equal to [^.]+?|that much damage) to target (?:creature|creature or planeswalker)) that player controls\./,'$1 an opponent controls.')
    .replace(/^CARDNAME gets ([+-]\d+\/[+-]\d+) until end of turn and deals (\d+) damage to (each opponent|each creature your opponents control)\.$/i,'CARDNAME gets $1 until end of turn. CARDNAME deals $2 damage to $3.');
   {const selfHit=/^CARDNAME deals (\d+) damage to (any target|target creature|target player or planeswalker|target opponent) and (\d+) damage to you\.$/i.exec(plain);
    if(selfHit){const r=effects('CARDNAME deals '+selfHit[1]+' damage to '+selfHit[2]+'.');if(r&&typeof r.target==='string')return {...r,effects:[...r.effects,{t:'damage',n:Number(selfHit[3]),who:'you'}]};}
@@ -7406,6 +7414,9 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(epithet)text=text.replace(new RegExp('(^|\\. )'+epithet+' (?=deals )','gm'),'$1CARDNAME ');
   text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();
   // Commander batch 14: "Whenever CARDNAME attacks, you may pay {E}. If you do, it gets +2/+0" -- "it" is CARDNAME.
+  text=text.replace(/^((?:When|Whenever) CARDNAME (?:attacks|blocks|becomes blocked|attacks and isn['’]t blocked|deals combat damage to a player|deals combat damage to an opponent|enters|dies)(?: or blocks)?, (?:if it['’]s modified, )?you may have )it( deal )/gm,'$1CARDNAME$2');
+  // Commander batch 20: "Whenever CARDNAME deals combat damage to a player, you may sacrifice it. If you do, ..." -- "it" is CARDNAME.
+  text=text.replace(/^((?:When|Whenever) CARDNAME (?:attacks|blocks|becomes blocked|attacks and isn['’]t blocked|deals combat damage to a player|deals combat damage to an opponent|enters)(?: or blocks)?, you may sacrifice )it(\. If you do, )/gm,'$1CARDNAME$2');
   text=text.replace(/^((?:[A-Z][a-z]+(?: [a-z]+)? — )?(?:When|Whenever) CARDNAME (?:attacks|blocks|becomes blocked|attacks and isn['’]t blocked|deals combat damage to a player|enters)(?: or blocks)?, you may pay [^.]+\. If you do, )it (gets|gains|deals|becomes|explores|fights)\b/gm,'$1CARDNAME $2');
   // Commander batch 9 (2026-12-30): an ability CARDNAME has only while a condition holds (Threshold creatures and kin):
   //   'As long as COND, CARDNAME [gets +N/+N and] has "ABILITY".' -> the stat line, plus ABILITY gated on COND
