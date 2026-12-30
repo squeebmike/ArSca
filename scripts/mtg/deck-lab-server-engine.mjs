@@ -1711,6 +1711,8 @@ export function createDeckLabServerEngine(){
   if(m=/^(?:sacrifice (?:it|CARDNAME)|return (?:it|CARDNAME) to its owner['’]s hand|exile (?:it|CARDNAME)|destroy (?:it|CARDNAME)) at end of combat$/i.exec(t))
    return {e:{t:'selfEndCombat',zone:/^sacrifice/i.test(t)?'graveyard':/^exile/i.test(t)?'exile':/^destroy/i.test(t)?'destroy':'hand'}};
   // Karoo-style pay lands: Archway Commons, Rupture Spire, Transguild Promenade (2026-12-24).
+  // Commander batch 4 (2026-12-30): Carnophage, Sangrophage ("tap"), and "sacrifice ... unless you pay N life".
+  if(m=/^(tap|sacrifice) (?:it|CARDNAME) unless you pay (\d+) life$/i.exec(t))return {e:{t:'payOffer',cost:'',life:Number(m[2]),label:'Pay '+m[2]+' life',reward:{effects:[]},decline:[{t:m[1].toLowerCase()==='tap'?'tapSelf':'sacSelf'}]}};
   // Commander batch 3 (2026-12-30): Fallow Wurm, Hidden Horror, Mercenary Knight, Drekavac.
   if(m=/^sacrifice (?:it|CARDNAME) unless you discard an? (land|creature|noncreature|artifact|enchantment|instant|sorcery) card$/i.exec(t)){const spec=cardSpec(m[1].toLowerCase()+' card');if(spec)return {e:{t:'sacUnlessDiscard',spec,kind:m[1].toLowerCase()}};}
   if(m=/^sacrifice (?:it|CARDNAME) unless you pay ((?:\{(?:\d+|[WUBRGC])\})+)$/i.exec(t))return {e:{t:'payOffer',cost:m[1],life:0,label:'Pay '+m[1]+' (or sacrifice it)',reward:{effects:[]},decline:[{t:'sacSelf'}]}};
@@ -4421,7 +4423,7 @@ export function createDeckLabServerEngine(){
   if(groupBanish)return {target:null,effects:[{t:'discard',n:1,who:'opponents'},{t:'drain',n:Number(groupBanish[1])},{t:'exileTop',n:num(groupBanish[2])}]};
   const discardShort=/^Each opponent discards (?:a|one) card\. For each opponent who can['’]t, you draw a card\.?$/i.exec(text);
   if(discardShort)return {target:null,effects:[{t:'discard',n:1,who:'opponents',drawShort:true}]};
-  const playerLoot=/^Target player draws (one|two|three|four|\d+) cards?, then discards (a|one|two|three|four|\d+) cards?\.?$/i.exec(text);
+  const playerLoot=/^Target player draws (a|one|two|three|four|\d+) cards?, then discards (a|one|two|three|four|\d+) cards?\.?$/i.exec(text);
   if(playerLoot)return {target:'player',effects:[{t:'drawTarget',n:num(playerLoot[1])},{t:'discard',n:num(playerLoot[2]),who:'target'}]};
   const drawWater=/^Draw (a|two|three|\d+) cards?\. Then discard a card unless you waterbend \{(\d+)\}\.?$/i.exec(text);
   if(drawWater){

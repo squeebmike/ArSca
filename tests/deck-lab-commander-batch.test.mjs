@@ -105,3 +105,14 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   r=play([bolt],()=>null);assert(!r.s.players[0].field.some(c=>c.id===r.w.id),'no land card: sacrificed');assert.equal(r.s.players[0].hand.length,1);
   console.log('Fallow Wurm: land discard or sacrifice');
 }
+// ── Batch 4: Carnophage (pay 1 life or tap), Cephalid Looter (target player loots) ──
+{
+  const carno=card('Carnophage','Creature — Zombie','At the beginning of your upkeep, tap Carnophage unless you pay 1 life.',{power:'2',toughness:'2'});auto(carno);
+  const up=pay=>{const {s,put}=table();const c=put(0,carno);s.active=s.priority=1;s.phase='end';s.passes=0;
+    for(let k=0;k<40&&!s.pending&&!(s.active===0&&s.phase==='main1');k++){E.pass(s,s.priority);if(!s.pending)E.pass(s,s.priority);}
+    assert(s.pending,'upkeep asks');E.lookDone(s,0,pay?['pay']:[]);return {s,c};};
+  let r=up(true);assert.equal(r.s.players[0].life,19);assert.equal(r.c.tapped,false);
+  r=up(false);assert.equal(r.s.players[0].life,20);assert.equal(r.c.tapped,true);
+  const looter=card('Cephalid Looter','Creature — Cephalid Rogue','{T}: Target player draws a card, then discards a card.',{power:'2',toughness:'1'});auto(looter);
+  console.log('Carnophage: pay 1 life or tap; Cephalid Looter reads');
+}
