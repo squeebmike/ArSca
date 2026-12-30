@@ -181,3 +181,16 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   const cmd=put(0,card('My Commander','Legendary Creature — Human','',{power:'1',toughness:'1'}));cmd.isCommander=true;E.check(s);assert.equal(E.pw(k),7,'with my commander: +2/+2');
   console.log('Threshold ETB and Lieutenant');
 }
+// ── Batch 10: Inspired (untap triggers) and Heroic triggers that target, on the stack ──
+{
+  const disciple=card("Sphinx's Disciple",'Creature — Human Wizard','Flying\nInspired — Whenever Sphinx\'s Disciple becomes untapped, draw a card.',{power:'2',toughness:'2',keywords:['Flying']});auto(disciple);
+  const {s,put}=table();const d=put(0,disciple);d.tapped=true;const hand=s.players[0].hand.length;
+  s.active=s.priority=1;s.phase='end';s.passes=0;
+  for(let k=0;k<40&&!(s.active===0&&s.phase==='main1');k++){if(s.pending)E.lookDone(s,s.pending.controller??0,[]);else E.pass(s,s.priority);}
+  assert.equal(d.tapped,false);assert.equal(s.players[0].hand.length,hand+2,'untap trigger draw + the draw step');
+  const champ=card('Labyrinth Champion','Creature — Human Warrior','Heroic — Whenever you cast a spell that targets Labyrinth Champion, Labyrinth Champion deals 2 damage to any target.',{power:'2',toughness:'2'});auto(champ);
+  const t=table();const c=t.put(0,champ);const pump=t.put(0,card('Pump','Instant','Target creature gets +1/+1 until end of turn.'),'hand');
+  E.cast(t.s,0,pump.id,c.id);assert.equal(t.s.pending?.kind,'target','heroic trigger asks for its target');E.targetDone(t.s,0,'player1');assert.equal(t.s.stack.length,2,'heroic trigger on the stack above the spell');t.resolve();
+  assert.equal(t.s.players[1].life,18,'heroic: 2 damage');assert.equal(c.boost,1);
+  console.log('Inspired untap trigger; Heroic with a target');
+}

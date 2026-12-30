@@ -6508,7 +6508,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // (bot 9) Last Light of Durin's Day: "Whenever a Mountain you control enters, ..." is landfall gated on the land's type.
   if(m=/^Whenever an? (Plains|Island|Swamp|Mountain|Forest) you control enters, (.+)$/.exec(line)){r=effects(m[2][0].toUpperCase()+m[2].slice(1));if(r&&!r.target)return hook({on:'landEntry',r:{...r,effects:[{t:'ifEventLandSub',sub:m[1],effects:r.effects}],text:line}});}
   if(m=/^Afflict (\d+)$/.exec(line)){out.afflict=Number(m[1]);return true;}
-  if(m=/^Heroic — Whenever you cast a spell that targets CARDNAME, (.+)$/.exec(line)){r=effects(m[1]);if(r&&!r.target){out.heroic=r.effects;return true;}}
+  if(m=/^Heroic — Whenever you cast a spell that targets CARDNAME, (.+)$/.exec(line)){r=effects(m[1]);if(r&&r.kind!=='manual'&&r.effects?.length){out.heroic={target:r.target??null,effects:r.effects,text:line};return true;}}// Commander batch 10: on the stack, with targets
   if(m=/^Whenever an? ([A-Z][a-z'-]+) or ([A-Z][a-z'-]+) you control attacks alone, (.+)$/.exec(line)){
    const r=effects(m[3]);if(r&&!r.target)return hook({on:'subtypeAttacksAlone',types:[m[1],m[2]],r:{...r,text:line}});
   }
@@ -8321,7 +8321,7 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^Bloodthirst X$/.test(l)||l==='Bloodthirst '+XMARK){extra.bloodthirstX=true;return false;}// Petrified Wood-Kin (2026-12-24)
    if(/^Vanishing$/.test(l)){extra.vanishing=0;return false;}// Tidewalker: its time counters come from another line (2026-12-24)
    if(mm=/^Whenever you cast a spell that targets CARDNAME, (.+)$/.exec(l)){
-    const r=effects(mm[1]);if(r&&!r.target){extra.selfSpellTarget={...r,text:l};return false;}
+    const r=effects(mm[1]);if(r&&r.kind!=='manual'&&r.effects?.length){extra.selfSpellTarget={...r,text:l};return false;}
    }
    if(mm=/^Whenever CARDNAME becomes the target of a spell or ability an opponent controls, (.+)$/.exec(l)){
     const r=effects(mm[1]);if(r&&!r.target){extra.opponentTargets={...r,text:l};return false;}
@@ -9123,6 +9123,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
      return false;
     }
    }
+   // Commander batch 10: Inspired -- "Whenever CARDNAME becomes untapped, ..."
+   if(mm=/^(?:Inspired — )?Whenever CARDNAME becomes untapped, (.+)$/.exec(l)){const r=effects(mm[1]);if(r&&r.kind!=='manual'&&r.effects?.length){extra.onUntap={...r,text:l};return false;}}
    if(mm=/^Whenever CARDNAME becomes tapped, (.+)$/.exec(l)){
     const landDamage=/\bLand\b/.test(type)&&/^CARDNAME deals \d+ damage to you\.$/.test(mm[1]);
     const r=landDamage?null:effects(mm[1]);if(r){extra.onTap={...r,text:l};return false;}
@@ -15003,6 +15005,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(c.tapped){
    for(const [p,x] of s.players.entries())for(const source of x.field)if(source.attachedTo===c.id)
     for(const r of support(source).attachmentUntaps||[])(s.tapTriggers||=[]).push({p,source,r});
+   {const q=s.players.findIndex(x=>x.field.includes(c)),r=support(c).onUntap;if(q>=0&&r)(s.tapTriggers||=[]).push({p:q,source:{id:c.id,name:c.name,oracle_text:c.oracle_text,image_uris:c.image_uris},r});}
    // (lane mana) Mole Worms: its "while tapped" locks end once it untaps.
    for(const x of s.players)for(const t of x.field)if(t.untapLocks?.some(l=>l.whileTapped&&l.id===c.id))t.untapLocks=t.untapLocks.filter(l=>!(l.whileTapped&&l.id===c.id));
   }
@@ -15534,7 +15537,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(/\b(?:Instant|Sorcery)\b/.test(c.type_line||'')){const sk=s.players[p].field.flatMap(f=>(support(f).lords||[]).filter(L=>L.type==='Spell'&&(!L.spellType||subtype(c,L.spellType))).flatMap(L=>L.kw||[]));
    if(sk.length)c.grantedKw=[...new Set([...(c.grantedKw||[]),...sk])];}
   c.b37LastCtl=p;// (bot 37) Valgavoth: who controlled the spell
-  s.stack.push({card:c,controller:p,...(spliced.length?{spliced}:{}),...(graveEntryCounters?{graveEntryCounters}:{}),...(protectedSpell?{protectedSpell:true}:{}),...(pay.adamant?{adamant:true}:{}),...(squad?{squad}:{}),target:tk?target:null,...(fromHand?{fromHand:true}:{}),manaSpent:pay.manaSpent||0,...(fromGrave?{fromGrave:true}:{}),...(offer?.exileInstead?{graveyardExile:true}:{}),...(pay.lifePaid?{phyrexianPaid:pay.lifePaid}:{}),...(pay.colorsSpent?{colorsSpent:pay.colorsSpent}:{}),...((prof.paidManaArrival||prof.unpaidEntryCounters)?{manaPaid:pay.manaPaid}:{}),...(['mayhem','granted-mayhem'].includes(grave)?{viaMayhem:true}:{}),...(c.isPrepCopy||c.isParadigmCopy||c.isCipherCopy?{copy:true}:{}),...(fb||['flashback','granted-flashback','jumpstart','aftermath','harmonize','beam'].includes(grave)?{flashback:true}:{}),...(grave==='escape'?{escaped:true}:{}),...(prof.modes?{mode}:{}),...(kicked?{kicked:true}:{}),...(beheld?{beheld:true}:{}),...(castSubtypePaid?{castSubtypePaid:true}:{}),...(counterAmounts?{counterAmounts}:{}),...(damageAmounts?{damageAmounts}:{}),...(giftTo!==null?{giftTo}:{}),...(warp?{warp:true}:{}),...(alt?{alt}:{}),...(webMV!=null?{webMV}:{}),...(offer?.kindName==='suspend'?{suspendedCast:true}:{}),...((prof.rebound||/\bInstant\b/.test(spellTypes(c))&&x.field.some(f=>support(f).instantRebound))&&fromHand?{rebound:true}:{}),...(sneakCombat?{sneakCombat}:{}),...(opts?.buyback&&prof.buyback&&!fb&&!['flashback','granted-flashback'].includes(grave)?{buyback:true}:{}),...(prof.x?{x:X}:{})});if(prof.x)c.xPaid=X;s.passes=0;{for(const id of tk?new Set([].concat(target)):[]){const ht=x.field.find(f=>f.id===id),hr=ht&&support(ht).heroic;if(hr){log(s,ht.name+' heroic triggers.');apply(s,p,ht,hr,null);}}}log(s,(p?who(s,p)+' casts ':'You cast ')+c.name+(fromTop?' from the top of the library':'')+(grave?grave==='native'?' from the graveyard':' ('+(grave==='jumpstart'?'jump-start':grave)+')':'')+(fb?(c.disturbCost?' with disturb ('+c.card_faces[1].name+')':' with flashback'):'')+(opts?.adventure?' (Adventure: '+support(c).advName+')':'')+(c.face&&c.layout==='modal_dfc'?' ('+c.card_faces[1].name+')':'')+(warp?' (warp)':'')+(alt?' ('+alt+')':'')+(sneak?' (sneak)':'')+(kicked?' (kicked)':'')+(prof.x?' with X = '+X:'')+(prof.modes?': '+modeList(mode).map(i=>prof.modes[i].text).join(' + '):'.'));
+  s.stack.push({card:c,controller:p,...(spliced.length?{spliced}:{}),...(graveEntryCounters?{graveEntryCounters}:{}),...(protectedSpell?{protectedSpell:true}:{}),...(pay.adamant?{adamant:true}:{}),...(squad?{squad}:{}),target:tk?target:null,...(fromHand?{fromHand:true}:{}),manaSpent:pay.manaSpent||0,...(fromGrave?{fromGrave:true}:{}),...(offer?.exileInstead?{graveyardExile:true}:{}),...(pay.lifePaid?{phyrexianPaid:pay.lifePaid}:{}),...(pay.colorsSpent?{colorsSpent:pay.colorsSpent}:{}),...((prof.paidManaArrival||prof.unpaidEntryCounters)?{manaPaid:pay.manaPaid}:{}),...(['mayhem','granted-mayhem'].includes(grave)?{viaMayhem:true}:{}),...(c.isPrepCopy||c.isParadigmCopy||c.isCipherCopy?{copy:true}:{}),...(fb||['flashback','granted-flashback','jumpstart','aftermath','harmonize','beam'].includes(grave)?{flashback:true}:{}),...(grave==='escape'?{escaped:true}:{}),...(prof.modes?{mode}:{}),...(kicked?{kicked:true}:{}),...(beheld?{beheld:true}:{}),...(castSubtypePaid?{castSubtypePaid:true}:{}),...(counterAmounts?{counterAmounts}:{}),...(damageAmounts?{damageAmounts}:{}),...(giftTo!==null?{giftTo}:{}),...(warp?{warp:true}:{}),...(alt?{alt}:{}),...(webMV!=null?{webMV}:{}),...(offer?.kindName==='suspend'?{suspendedCast:true}:{}),...((prof.rebound||/\bInstant\b/.test(spellTypes(c))&&x.field.some(f=>support(f).instantRebound))&&fromHand?{rebound:true}:{}),...(sneakCombat?{sneakCombat}:{}),...(opts?.buyback&&prof.buyback&&!fb&&!['flashback','granted-flashback'].includes(grave)?{buyback:true}:{}),...(prof.x?{x:X}:{})});if(prof.x)c.xPaid=X;s.passes=0;{for(const id of tk?new Set([].concat(target)):[]){const ht=x.field.find(f=>f.id===id),hr=ht&&support(ht).heroic;if(hr){log(s,ht.name+' heroic triggers.');queueRulesTrigger(s,p,ht,hr);}}}log(s,(p?who(s,p)+' casts ':'You cast ')+c.name+(fromTop?' from the top of the library':'')+(grave?grave==='native'?' from the graveyard':' ('+(grave==='jumpstart'?'jump-start':grave)+')':'')+(fb?(c.disturbCost?' with disturb ('+c.card_faces[1].name+')':' with flashback'):'')+(opts?.adventure?' (Adventure: '+support(c).advName+')':'')+(c.face&&c.layout==='modal_dfc'?' ('+c.card_faces[1].name+')':'')+(warp?' (warp)':'')+(alt?' ('+alt+')':'')+(sneak?' (sneak)':'')+(kicked?' (kicked)':'')+(prof.x?' with X = '+X:'')+(prof.modes?': '+modeList(mode).map(i=>prof.modes[i].text).join(' + '):'.'));
   kaiWinnTax(s,p,c);
   if(c.counters?.dream)delete c.counters.dream;
   if(c.castLifeLoss){loseLife(s,x,c.castLifeLoss);log(s,(p?who(s,p)+' loses ':'You lose ')+c.castLifeLoss+' life.');delete c.castLifeLoss;}// Kaervek (2026-12-25)
@@ -16077,7 +16080,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   }
   const aura=tokens.some(c=>support(c).kind==='aura');s.players[p].field.push(...tokens);enterGroup(s,p,tokens);helmMaps(s,p,tokens);
   for(const token of tokens)log(s,'Created a nonlegendary token copy of '+token.name+'.');
-  if(aura){const live=onField(s,source.id),ref=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial);if(live&&fieldOccurrence(live.id,live.entrySerial)===ref)live.tapped=false;apply(s,p,source,[{t:'scry',n:2},...rest],target);}else if(rest.length)apply(s,p,source,rest,target);
+  if(aura){const live=onField(s,source.id),ref=source.sourceOccurrence||fieldOccurrence(source.id,source.entrySerial);if(live&&fieldOccurrence(live.id,live.entrySerial)===ref)untapPermanent(s,live);apply(s,p,source,[{t:'scry',n:2},...rest],target);}else if(rest.length)apply(s,p,source,rest,target);
  }
  function searchDestination(e,c,first){
   if(e.to==='split')return first?'field':'hand';
@@ -18671,7 +18674,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     }
     continue;
    }
-   if(e.t==='untapAttached'){const a=onField(s,source.id),host=a?.attachedTo&&onField(s,a.attachedTo);if(host&&host.tapped){host.tapped=false;log(s,host.name+' untaps.');}continue;}
+   if(e.t==='untapAttached'){const a=onField(s,source.id),host=a?.attachedTo&&onField(s,a.attachedTo);if(host&&host.tapped&&untapPermanent(s,host)){log(s,host.name+' untaps.');}continue;}
    if(e.t==='ifSourcePower'){const me=onField(s,source.id);if(me&&pw(me)===e.n){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='roleEachOpp'){const hosts=s.players.flatMap((y,j)=>j===p?[]:y.field.filter(c=>isCreature(c)));apply(s,p,source,[...hosts.map(c=>({t:'role',role:e.role,hostId:c.id})),...list.slice(i+1)],allTargets);return;}
    if(e.t==='role'){
