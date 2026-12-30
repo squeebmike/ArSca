@@ -159,3 +159,14 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   assert.equal(shoot([hekma],['B']),2,'any opponent source: 3-1');
   console.log('Spheres: prevent part of the damage');
 }
+// ── Batch 8: ability-word "instead" (Threshold / Morbid / ...) -- checked as the spell resolves ──
+{
+  const fate=card('Grizzly Fate','Sorcery','Create two 2/2 green Bear creature tokens.\nThreshold — Create four 2/2 green Bear creature tokens instead if there are seven or more cards in your graveyard.');auto(fate);
+  const bears=grave=>{const {s,put,resolve}=table();for(let i=0;i<grave;i++)put(0,card('Old'+i,'Instant','Draw a card.'),'graveyard');const f=put(0,fate,'hand');E.cast(s,0,f.id);resolve();return s.players[0].field.filter(c=>/Bear/.test(c.name)).length;};
+  assert.equal(bears(3),2,'no threshold');assert.equal(bears(7),4,'threshold');
+  const stench=card('Toxic Stench','Instant','Target nonblack creature gets -1/-1 until end of turn.\nThreshold — If there are seven or more cards in your graveyard, instead destroy that creature. It can\'t be regenerated.');auto(stench);
+  const hit=grave=>{const {s,put,resolve}=table();for(let i=0;i<grave;i++)put(0,card('Old'+i,'Instant','Draw a card.'),'graveyard');const ogre=put(1,card('Ogre','Creature — Ogre','',{power:'3',toughness:'3'}));
+    const t=put(0,stench,'hand');E.cast(s,0,t.id,ogre.id);resolve();return {alive:s.players[1].field.includes(ogre),boost:ogre.boost||0};};
+  assert.deepEqual(hit(0),{alive:true,boost:-1});assert.equal(hit(7).alive,false,'threshold destroys it');
+  console.log('Threshold instead: Grizzly Fate, Toxic Stench');
+}

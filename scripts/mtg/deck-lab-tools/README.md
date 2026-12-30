@@ -26,3 +26,5 @@ Where the work is: adding more Magic cards the Deck Lab engine can play by itsel
 - Run `node scripts/mtg/deck-lab-tools/coverage.mjs standard quiet` and `node scripts/mtg/deck-lab-tools/coverage.mjs commander quiet`.
 - Run `node scripts/mtg/deck-lab-tools/coverage-delta.mjs <revision>` to compare their union against an earlier engine. A card in both formats is counted once.
 - Pass `standard top1000` after the revision to reproduce the earlier sample comparison.
+
+- `reading-diff.mjs [rev]`: after a broad (generic) reader change, lists already-automatic cards whose reading changed against a git revision (default HEAD). Expect 0 changed unless the change was meant to fix them.

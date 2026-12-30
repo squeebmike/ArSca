@@ -2314,6 +2314,23 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // Lady Octopus, Inspired Inventor (2026-12-24).
   {const m=/^You may cast an? (artifact|creature|instant|sorcery|enchantment) spell from your hand with mana value less than or equal to the number of ([a-z]+) counters on CARDNAME without paying its mana cost\.$/i.exec(text),spec=m&&cardSpec(m[1]+' card');
    if(spec)return {target:null,effects:[{t:'handFreeCast',n:0,capCounter:m[2].toLowerCase(),spec}]};}
+  // Commander batch 8 (2026-12-30): ability-word "instead" lines on spells -- Threshold, Morbid, Delirium, Ferocious,
+  // Metalcraft, Hellbent, Raid, Corrupted ... "BASE. [Word — ]ALT instead if COND." / "BASE. [Word — ]If COND, instead ALT."
+  // ALT replaces BASE when COND holds as the spell resolves; a reference to BASE's target ("that creature") keeps that target.
+  {const spots=[...text.matchAll(/\. (?=[A-Z])/g)].map(m=>m.index+1);
+   for(const at of spots){
+    const head=text.slice(0,at),rest=text.slice(at+1);
+    const a=/^(?:[A-Z][a-z]+(?: [a-z]+)? — )?(?:(.+?) instead if ([^.]+)\.|If ([^,]+), instead (.+))$/.exec(rest);
+    if(!a||/\binstead\b/i.test(head))continue;
+    if(/\. (?!(?:It|They) can['’]t be regenerated\.$)/.test(head))break;// ALT replaces one sentence only
+    const altText=(a[1]?a[1]+'.':a[4]).replace(/^./,ch=>ch.toUpperCase()),cond=readCondition(a[2]||a[3]),base=cond&&effects(head);
+    if(!base||base.kind==='manual'||!base.effects?.length)break;
+    const refers=/\b(?:that|those) (?:creatures?|lands?|players?|permanents?|spells?|cards?)\b|\bthat permanent or player\b/i.test(altText);
+    const fits=r=>r&&r.kind!=='manual'&&r.effects?.length&&(r.target==null?!refers:base.target!=null&&Array.isArray(r.target)===Array.isArray(base.target)&&(!Array.isArray(r.target)||r.target.length===base.target.length));
+    const swapped=altText.replace(/\bthat permanent or player\b/gi,'any target').replace(/\bthat (creature|land|player|permanent|spell|card)\b(?!['’])/gi,'target $1').replace(/\bthose (creatures|permanents)\b/gi,'each of two target $1');
+    let alt=effects(altText);if(!fits(alt))alt=swapped!==altText?effects(swapped):null;
+    if(fits(alt))return {...base,effects:[{t:'if',test:cond,effects:alt.effects,otherwise:base.effects}]};
+    break;}}
   // Commander batch 1 (2026-12-30): the Expertise cycle -- "You may cast a spell with mana value N or less from your
   // hand without paying its mana cost." (also "a creature spell", "an instant or sorcery spell", ...).
   {const m=/^You may cast an? (?:(artifact|creature|instant|sorcery|enchantment|instant or sorcery|noncreature) )?spell with mana value (\d+) or less from your hand without paying its mana cost\.$/i.exec(text);
