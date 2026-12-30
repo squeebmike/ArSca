@@ -428,3 +428,13 @@ console.log('Reveal a Dragon = behold');
   assert.equal(s.players[0].life,24);assert.equal(s.players[1].life,24);
   console.log('Each player: per-player reading');
 }
+// ── Batch 31: "Its controller discards a card" after a targeted destroy (Assassin's Strike) ──
+{
+  const as=card("Assassin's Strike",'Sorcery','Destroy target creature. Its controller discards a card.',{mana_cost:'{4}{B}{B}',cmc:6});auto(as);
+  const {s,put,resolve}=table();const bear=put(1,card('Bear','Creature — Bear','',{power:'2',toughness:'2'}));put(1,card('Opt','Instant','Draw a card.'),'hand');
+  for(let i=0;i<6;i++)put(0,card('Swamp','Basic Land — Swamp','({T}: Add {B}.)'));
+  const h=put(0,as,'hand');E.cast(s,0,h.id,bear.id);resolve();
+  for(let k=0;k<5&&s.pending;k++)E.lookDone(s,s.pending.controller,[s.pending.ids?.[0]]);
+  assert(!s.players[1].field.includes(bear),'destroyed');assert.equal(s.players[1].hand.length,0,'its controller discarded');
+  console.log("Its controller: you-reading done by that controller");
+}

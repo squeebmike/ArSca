@@ -1897,6 +1897,13 @@ export function createDeckLabServerEngine(){
    if(inner&&!inner.target&&['gain','lose','draw','tokens','artifactTokens'].includes(inner.e.t))
     return {e:{t:/^its owner/i.test(t)?'ownerDo':'ctlDo',e:inner.e,ref:true,needsSubject:true}};
   }
+  // Commander batch 31: "Its/That creature's/That permanent's controller VERBs X" -- the "you VERB X" reading, done by that controller (Assassin's Strike, Pistus Strike, Reality Shift).
+  if(!effect.noCtl&&(m=/^(?:its|that creature['’]s|that permanent['’]s|that spell['’]s) controller ([a-z]+?)(e?s) (.+)$/i.exec(t))&&!/\b(?:it|its|that creature['’]s|that permanent['’]s|that card|CARDNAME)\b|\bthe player\b|\bthat player\b|\bfor that player\b/.test(m[3])){
+   const verb=m[2]==='es'&&/(?:sh|ch|ss|x|z)$/.test(m[1])?m[1]:m[1]+(m[2]==='es'?'e':''),body=(verb.replace(/i$/,'y')===verb?verb:verb)+' '+m[3].replace(/\btheir\b/g,'your').replace(/\bthey\b/g,'you').replace(/\bthemselves\b/g,'yourself');
+   const fix=m[1].endsWith('i')&&m[2]==='es'?m[1].slice(0,-1)+'y '+m[3]:body;
+   effect.noCtl=true;let inner=null;try{inner=effect(fix)||effect('you '+fix);}finally{effect.noCtl=false;}
+   if(inner&&!inner.target&&inner.e&&!/"slot"|"who":"target"/.test(JSON.stringify(inner.e)))return {e:{t:'ctlDo',e:inner.e,ref:true,needsSubject:true}};
+  }
   if(m=/^(destroy|exile|return) (?:it|that (?:creature|permanent))(?: to its owner['’]s hand)?$/i.exec(t)){
    const action=m[1].toLowerCase();
    if(action!=='return'||/ to its owner/i.test(t))return {e:{t:action==='return'?'bounce':action,ref:true,needsSubject:true}};
