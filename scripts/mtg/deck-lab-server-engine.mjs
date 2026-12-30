@@ -8885,6 +8885,8 @@ export function createDeckLabServerEngine(){
     extra.chargeMana=true;return false;
    }
    // Wolverine: "If damage would be dealt to CARDNAME, instead that damage is dealt, but all other damage already dealt to him is healed." (2026-12-23)
+   // Commander batch 6 (2026-12-30): Kumano, Master Yamabushi; Kumano's Pupils; Incendiary Oracle.
+   if(/^If a creature dealt damage by CARDNAME this turn would die, exile it instead\.$/.test(l)){extra.exileWhatItHurts=true;return false;}
    if(/^If damage would be dealt to CARDNAME, instead that damage is dealt, but all other damage already dealt to (?:it|him|her|them) is healed\.$/.test(l)){extra.healOnDamage=true;return false;}
    // Anti-Venom: "If damage would be dealt to CARDNAME, prevent that damage and put that many +1/+1 counters on it." (2026-12-23)
    if(/^If damage would be dealt to CARDNAME, prevent that damage and put that many \+1\/\+1 counters on (?:it|him|her|them|CARDNAME)\.$/.test(l)){
@@ -12778,7 +12780,8 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   if(zone==='exile'){s.exiledTurn=s.turn;s.fieldExiled=true;}// (bot 12) fieldExiled: Ketramose
   if(isOn(s,c))(s.lastFieldStats||={})[fieldOccurrence(c.id,c.entrySerial)]={power:pw(c),toughness:tg(c),lifelink:has(c,'lifelink'),counters:{...c.counters}};
  const lastZombie=subtype(c,'Zombie');
- const wasCre=isCreature(c),leave=support(c).onLeave||support(c).arriveAndLeave,exileIfDies=c.exileIfDies,lastCounters={...c.counters};
+ const wasCre=isCreature(c),leave=support(c).onLeave||support(c).arriveAndLeave,lastCounters={...c.counters};
+ const exileIfDies=c.exileIfDies||wasCre&&(c.hurtBy||[]).some(h=>h.turn===s.turn&&s.players.some(x=>x.field.some(f=>f.id===h.id&&f.entrySerial===h.entry&&f!==c&&support(f).exileWhatItHurts)));
   const controller=s.players.findIndex(x=>x.field.includes(c)),profile=support(c),earthbends=c.earthbends||[];
   if(c.bestowOriginal)unbestow(c);// a bestowed Aura leaves as an Aura, then is a creature card again (2026-12-24)
   if(zone==='hand'&&controller>=0&&s.players[c.owner??controller])s.players[c.owner??controller].bouncedHomeTurn=s.turn;
@@ -12828,7 +12831,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   delete c.controlUntil;delete c.controlPermanent;delete c.controlBase;delete c.controlHost;delete c.controlStamp;
   const damageSources=c.damageSources?.turn===s.turn?c.damageSources.cards:[];delete c.damageSources;delete c.damagedTurn;delete c.switched;delete c.turnBase;delete c.tempSubtypes;delete c.tempEnchantment;delete c.permSubtypes;delete c.classTypes;delete c.grantedLords;if(c.renamed){c.name=c.renamed.from;delete c.renamed;}delete c.madeLegendary;delete c.controlWhile;delete c.grantedKw;delete c.leylineAllColors;delete c.assimilated;delete c.phantomDamageEvent;delete c.amassTypes;delete c.dashHaste;delete c.suspendHaste;
   delete c.echoSettledBy;delete c.timeSeen;delete c.detained;
-  delete c.preventDamage;delete c.preventIncomingCombat;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;delete c.imprinted;delete c.imprintTypes;if(c.abilityProfile?.isKickVariant)delete c.abilityProfile;
+  delete c.hurtBy;delete c.preventDamage;delete c.preventIncomingCombat;delete c.exileIfDies;delete c.dealtDamageEver;delete c.dealtCombatEver;delete c.wasKicked;delete c.kickGranted;delete c.imprinted;delete c.imprintTypes;if(c.abilityProfile?.isKickVariant)delete c.abilityProfile;
   delete c.escaped;
   delete c.siegeMode;delete c.b10Number;// (bot 10)
   delete c.backupGrants;delete c.selfGrants;delete c.b37LocusLines;delete c.turnGrants;delete c.b37MimeoDone;delete c.attachmentGrants;delete c.attachedAllTypes;delete c.untapLocks;delete c.tappedOnTurn;delete c.onceTapRules;delete c.walkerGrants;delete c.onceAb;delete c.perTurnAb;delete c.triggeredOnce;delete c.arrivalGroup;
@@ -14931,6 +14934,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    return 0;
   }
+  if(n>blocked&&to.id&&source&&typeof source==='object'&&source.id){const src=onField(s,source.id);if(src&&support(src).exileWhatItHurts)(to.hurtBy||=[]).push({id:src.id,entry:src.entrySerial,turn:s.turn});}
   noteDamage(s,to,n-blocked,source,controller,combat);
   return n-blocked;
  }

@@ -133,3 +133,17 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   assert(!u.s.players[0].field.includes(e2)&&!u.s.players[0].field.includes(b2),'bot split kills both');
   console.log('Arc Lightning: divide damage on cast (player picks, bot kills first)');
 }
+// ── Batch 6: Kumano -- a creature it dealt damage to this turn is exiled instead of dying ──
+{
+  const kumano=card('Kumano, Master Yamabushi','Legendary Creature — Human Shaman','{1}{R}: Kumano, Master Yamabushi deals 1 damage to any target.\nIf a creature dealt damage by Kumano, Master Yamabushi this turn would die, exile it instead.',{power:'4',toughness:'4'});auto(kumano);
+  const kill=card('Murder','Instant','Destroy target creature.');
+  const {s,put,resolve}=table();const k=put(0,kumano);const elf=put(1,card('Elf','Creature — Elf','',{power:'1',toughness:'2'}));const bear=put(1,card('Bear','Creature — Bear','',{power:'2',toughness:'2'}));
+  for(let i=0;i<6;i++)put(0,{name:'Mountain',type_line:'Basic Land — Mountain',oracle_text:'',mana_cost:''});
+  const ab=E.support(k).abilities.findIndex(a=>/1 damage/.test(a.text||''));assert(ab>=0);
+  E.activate(s,0,k.id,ab,elf.id);resolve();assert.equal(elf.damage,1);
+  const m=put(0,kill,'hand');E.cast(s,0,m.id,elf.id);resolve();
+  assert(s.players[1].exile.some(c=>c.id===elf.id),'the hurt Elf is exiled when destroyed');
+  const m2=put(0,kill,'hand');E.cast(s,0,m2.id,bear.id);resolve();
+  assert(s.players[1].graveyard.some(c=>c.id===bear.id),'an unhurt Bear goes to the graveyard');
+  console.log('Kumano: exiles what it hurt');
+}
