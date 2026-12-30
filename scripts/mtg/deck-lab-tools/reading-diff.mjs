@@ -1,6 +1,6 @@
 // Safety check for generic readers: which cards' engine readings changed against a git revision (default HEAD).
 // Lists already-automatic cards whose reading changed, so a broad new reader can't silently re-read them.
-//   node scripts/mtg/deck-lab-tools/reading-diff.mjs [rev]
+//   node scripts/mtg/deck-lab-tools/reading-diff.mjs [rev]   (SHOW="Card Name" prints both readings of one changed card)
 import {execFileSync} from 'node:child_process';
 import {load} from './engine.mjs';
 import {deckLabEngineSource as NEW} from '../deck-lab-match.mjs';
@@ -19,5 +19,5 @@ const norm=x=>JSON.stringify(x,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?
 for(const f of ['commander','standard'])for(const c of load(f)){if(seen.has(c.name))continue;seen.add(c.name);
  let a,b;try{a=norm(Eo.support(c));}catch(e){a='ERR';}try{b=norm(En.support(c));}catch(e){b='ERR '+e.message;}
  if(a===b)continue;const om=JSON.parse(a==='ERR'?'{}':a).kind==='manual';
- if(om){newly++;continue;}changed++;if(changed<=40)console.log('CHANGED',c.name);}
+ if(om){newly++;continue;}changed++;if(changed<=40)console.log('CHANGED',c.name);if(process.env.SHOW===c.name)console.log(' old',a,'\n new',b);}
 console.log('newly read (were manual):',newly,'| changed readings of already-automatic cards:',changed);

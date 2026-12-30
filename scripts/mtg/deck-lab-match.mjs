@@ -2135,6 +2135,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   // (bot 20) Summoner's Grimoire: an enchantment creature put onto the battlefield this way enters tapped and attacking.
   if(m=/^(you may put a creature card from your hand onto the battlefield)\. If that card is an enchantment card, it enters tapped and attacking\.$/i.exec(text)){
    const r=effects(m[1]+'.');if(r&&!r.target&&r.effects.length===1&&r.effects[0].t==='putHand')return {target:null,effects:[{t:'b20ClearPut',b20:true},...r.effects,{t:'b20EnchantAttack',b20:true}]};}
+  // Commander batch 14: "you may pay {X}[{R}]. If you do, <untargeted reward using X>" (Stark's Ingenuity, Elenda and Azor, Vigil for the Lost).
+  {const px=/^you may pay \{X\}((?:\{[WUBRGC]\})*)\. If you do, (.+)$/i.exec(text);
+   if(px&&/\bX\b/.test(px[2])&&!/\bX can['’]t\b/.test(px[2])){const r=effects((px[2][0].toUpperCase()+px[2].slice(1)).replace(/\bX\b/g,'999999'));const js=r&&r.kind!=='manual'&&r.target==null&&r.effects?.length?JSON.stringify(r.effects):'';
+    if(js.includes(':999999')&&!/B11X|"x":/.test(js))return {target:null,effects:[{t:'b11PayX',extra:px[1]||'',reward:{text:px[2],effects:JSON.parse(js.replace(/:999999\b/g,':"B11X"'))}}]};}}
   // (bot 20) Electro, Assaulting Battery: "you may pay {X}. When you do, CARDNAME deals X damage to target player." (bot 11's b11PayX).
   if(/^you may pay \{X\}\. When you do, CARDNAME deals X damage to target player\.$/i.test(text))
    return {target:null,effects:[{t:'b11PayX',reward:{text:'CARDNAME deals X damage to target player.',target:'player',effects:[{t:'damage',n:'B11X'}]}}]};
@@ -7384,6 +7388,8 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   const epithet=/\bLegendary\b/.test(type)&&/^([A-Z][a-z]+) [A-Z][a-z]+-[A-Z][a-z]+$/.exec(name)?.[1];
   if(epithet)text=text.replace(new RegExp('(^|\\. )'+epithet+' (?=deals )','gm'),'$1CARDNAME ');
   text=text.replace(/\bthis (creature|spell|land|artifact|enchantment|Equipment|Aura|Vehicle|Saga|permanent|planeswalker)\b/gi,'CARDNAME').replace(/(CARDNAME[^.,\n]*, )it (deals|gets|gains|explores|fights)\b/g,'$1CARDNAME $2').replace(/[ \t]+/g,' ').trim();
+  // Commander batch 14: "Whenever CARDNAME attacks, you may pay {E}. If you do, it gets +2/+0" -- "it" is CARDNAME.
+  text=text.replace(/^((?:[A-Z][a-z]+(?: [a-z]+)? — )?(?:When|Whenever) CARDNAME (?:attacks|blocks|becomes blocked|attacks and isn['’]t blocked|deals combat damage to a player|enters)(?: or blocks)?, you may pay [^.]+\. If you do, )it (gets|gains|deals|becomes|explores|fights)\b/gm,'$1CARDNAME $2');
   // Commander batch 9 (2026-12-30): an ability CARDNAME has only while a condition holds (Threshold creatures and kin):
   //   'As long as COND, CARDNAME [gets +N/+N and] has "ABILITY".' -> the stat line, plus ABILITY gated on COND
   //   (an activated ability gets "Activate only if COND."; a "When CARDNAME enters" / "At the beginning of" trigger gets "if COND,").
@@ -19165,14 +19171,14 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    // (bot 11) "You may pay {X}. When you do, ..." (Wildborn Preserver): the player picks X from what they can pay.
    if(e.t==='b11PayX'){const x=s.players[p],me=onField(s,source.id),cap=e.capCounters?(me?.counters?.['+1/+1']||0):20;
-    let max=0;while(max<cap&&payment(x,'{'+(max+1)+'}'))max++;
+    let max=0;while(max<cap&&payment(x,'{'+(max+1)+'}'+(e.extra||'')))max++;
     if(!max)continue;
-    const opt=n=>[{t:'b11PaidX',n,reward:e.reward}];
+    const opt=n=>[{t:'b11PaidX',n,extra:e.extra||'',reward:e.reward}];
     if(botSeat(s,p)||s.rulesOnly){apply(s,p,source,[...opt(max),...list.slice(i+1)],allTargets);return;}
-    const choices=[{id:'x0',label:'Don’t pay'},...Array.from({length:max},(_,k)=>({id:'x'+(k+1),label:'Pay {'+(k+1)+'}'}))];
+    const choices=[{id:'x0',label:'Don’t pay'},...Array.from({length:max},(_,k)=>({id:'x'+(k+1),label:'Pay {'+(k+1)+'}'+(e.extra||'')}))];
     s.pending={kind:'look',mode:'effectChoice',controller:p,name:source.name+' · Pay {X}',ids:choices.map(c=>c.id),choices,source:{id:source.id,name:source.name},
      choice:{t:'applyChoice',options:Object.fromEntries(choices.map((c,k)=>[c.id,k?opt(k):[]]))},rest:list.slice(i+1),target:allTargets};return;}
-   if(e.t==='b11PaidX'){const x=s.players[p],cost='{'+e.n+'}',mana=payment(x,cost);if(!mana)continue;// (bot 11)
+   if(e.t==='b11PaidX'){const x=s.players[p],cost='{'+e.n+'}'+(e.extra||''),mana=payment(x,cost);if(!mana)continue;// (bot 11)
     spend(s,x,mana,cost);log(s,(p?who(s,p)+' pays ':'You pay ')+cost+'.');
     const r=JSON.parse(JSON.stringify(e.reward).replaceAll('"B11X"',String(e.n))),src=onField(s,source.id)||source;
     if(r.target)queueRulesTrigger(s,p,src,r);else apply(s,p,src,r.effects,null);continue;}

@@ -228,3 +228,14 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   E.activate(t.s,0,g2.id,0);t.resolve();assert.equal(t.s.players[0].life,20,'paid with {B} when it can');
   console.log('Phyrexian mana in ability costs');
 }
+// ── Batch 14: "you may pay {X}. If you do, ... X ..."; "you may pay {E}. If you do, it gets ..." ──
+{
+  const vigil=card('Vigil for the Lost','Enchantment','Whenever a creature you control dies, you may pay {X}. If you do, you gain X life.');auto(vigil);
+  const {s,put,resolve}=table();put(0,vigil);for(let i=0;i<3;i++)put(0,card('Plains','Basic Land — Plains','({T}: Add {W}.)'));
+  const elf=put(0,card('Elf','Creature — Elf','',{power:'1',toughness:'1'}));const bolt=put(1,card('Shock','Instant','Shock deals 2 damage to any target.'),'hand');
+  s.priority=1;E.cast(s,1,bolt.id,elf.id);resolve();
+  assert.equal(s.pending?.mode,'effectChoice','choose X');assert.deepEqual(s.pending.choices.map(c=>c.id),['x0','x1','x2','x3']);
+  E.lookDone(s,0,['x2']);resolve();assert.equal(s.players[0].life,22,'paid {2}: gain 2');
+  assert.equal(s.players[0].field.filter(f=>f.tapped).length,2);
+  console.log('Pay {X}: Vigil for the Lost');
+}
