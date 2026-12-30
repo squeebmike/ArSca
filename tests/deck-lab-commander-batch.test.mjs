@@ -377,3 +377,15 @@ console.log('Reveal a Dragon = behold');
   assert.equal(s.players[0].field.filter(f=>f.name==='Soldier'||/Soldier/.test(f.type_line||'')).length,3,'3 Soldiers');
   console.log('Aura death: X = its power');
 }
+// ── Batch 26: "The first artifact spell you cast each turn costs {1} less" (Artificer Class) ──
+{
+  const {s,put,resolve}=table();
+  const cls=E.support({name:'Artificer Class',layout:'class',type_line:'Enchantment — Class',mana_cost:'{U}',oracle_text:'(Gain the next level as a sorcery to add its ability.)\nThe first artifact spell you cast each turn costs {1} less to cast.\n{1}{U}: Level 2\nWhen this Class becomes level 2, reveal cards from the top of your library until you reveal an artifact card. Put that card into your hand and the rest on the bottom of your library in a random order.\n{5}{U}: Level 3\nAt the beginning of your end step, create a token that\'s a copy of target artifact you control.'});
+  assert.notEqual(cls.kind,'manual');
+  put(0,{...card('Artificer Class','Enchantment — Class','(Gain the next level as a sorcery to add its ability.)\nThe first artifact spell you cast each turn costs {1} less to cast.\n{1}{U}: Level 2\nWhen this Class becomes level 2, reveal cards from the top of your library until you reveal an artifact card. Put that card into your hand and the rest on the bottom of your library in a random order.\n{5}{U}: Level 3\nAt the beginning of your end step, create a token that\'s a copy of target artifact you control.'),layout:'class'});
+  put(0,card('Island','Basic Land — Island','({T}: Add {U}.)'));put(0,card('Island','Basic Land — Island','({T}: Add {U}.)'));
+  const a1=put(0,card('Rock','Artifact','',{mana_cost:'{2}',cmc:2}),'hand'),a2=put(0,card('Stone','Artifact','',{mana_cost:'{2}',cmc:2}),'hand');
+  E.cast(s,0,a1.id);resolve();assert(s.players[0].field.some(f=>f.name==='Rock'),'first artifact costs {1}');
+  assert.throws(()=>E.cast(s,0,a2.id),'second artifact pays full {2} with one Island left');
+  console.log('First artifact spell each turn costs less');
+}

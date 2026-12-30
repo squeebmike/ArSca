@@ -8810,6 +8810,8 @@ export function createDeckLabServerEngine(){
    if(mm=/^Spells you cast but don['’]t own cost \{(\d+)\} less to cast\.$/.exec(l)){
     extra.reduce={kind:'any',otherOwner:true,n:Number(mm[1])};return false;
    }
+   // Commander batch 26: Artificer Class.
+   if(mm=/^The first artifact spell you cast each turn costs \{(\d+)\} less to cast\.$/.exec(l)){extra.reduce={kind:'artifact',firstArtifact:true,n:Number(mm[1])};return false;}
    if(mm=/^The first creature spell you cast each turn costs \{(\d+)\} less to cast( and can be cast as though it had flash)?\.$/.exec(l)){
     extra.reduce={kind:'creature',first:true,n:Number(mm[1])};if(mm[2])extra.firstCreatureFlash=true;return false;
    }
@@ -14380,6 +14382,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     r.second&&(x.spellTurn!==s.turn||x.spellsCast!==1)||r.first&&(r.kind==='creature'?x.creatureCastTurn===s.turn:x.isCastTurn===s.turn&&x.isCasts>0)||r.chosen&&!(f.chosenType&&subtype(c,f.chosenType))||
     r.when&&(s.active===seat)!==(r.when==='your turn'))continue;
    if(r.firstLegend&&x.legendCreatureCastTurn===s.turn)continue;// (bot 5) Serah Farron
+   if(r.firstArtifact&&x.artifactCastTurn===s.turn)continue;// Commander batch 26
    if(r.imprintShare){const types=(f.hidden||[]).flatMap(id=>{const e=s.players.map(z=>z.exile.find(k=>k.id===id)).find(Boolean);return e?String(e.type_line||'').split(' // ')[0].split('—')[0].split(/\s+/).filter(w=>/^(Artifact|Creature|Enchantment|Instant|Sorcery|Planeswalker|Battle|Kindred|Tribal)$/.test(w)):[];});
     const mine=String(c.type_line||'').split(' // ')[0].split('—')[0];if(!types.some(w=>new RegExp('\\b'+w+'\\b').test(mine)))continue;}// Semblance Anvil (2026-12-24)
    if(r.firstFlyer&&(s.active!==p||x.flyerCastTurn===s.turn||!(prof.kw||[]).includes('flying')||r.notSub&&subtype(c,r.notSub)))continue;
@@ -15551,7 +15554,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
   const types=spellTypes(c);
   if(!/\bCreature\b/.test(types))x.noncreatureCastTurn=s.turn;else x.creatureCastTurn=s.turn;if(/\bCreature\b/.test(types)&&/\bLegendary\b/.test(types))x.legendCreatureCastTurn=s.turn;// (bot 5)
   if(/\bCreature\b/.test(types)&&p===s.active&&(support(c).kw||[]).includes('flying')&&!x.field.some(f=>support(f).reduce?.notSub&&subtype(c,support(f).reduce.notSub)))x.flyerCastTurn=s.turn;
-  if(!/\bArtifact\b/.test(types))x.nonartifactTurn=s.turn;
+  if(!/\bArtifact\b/.test(types))x.nonartifactTurn=s.turn;else x.artifactCastTurn=s.turn;// Commander batch 26: Artificer Class
   if(!/\bCreature\b/.test(types)){x.ncTurn===s.turn?x.nc++:(x.ncTurn=s.turn,x.nc=1);}
   if(castMatches('instant-sorcery',c,kicked)){x.isCasts=x.isCastTurn===s.turn?(x.isCasts||0)+1:1;x.isCastTurn=s.turn;}
   s.spellsThisTurn=(s.spellsThisTurn||0)+1;if(s.players[p]){const cx=s.players[p];cx.spellsCastGame=(cx.spellsCastGame||0)+1;cx.spellsTurn=cx.spellsTurn?.turn===s.turn?{turn:s.turn,n:cx.spellsTurn.n+1}:{turn:s.turn,n:1};}if(p===s.active)s.activeSpellsThisTurn=(s.activeSpellsThisTurn||0)+1;
