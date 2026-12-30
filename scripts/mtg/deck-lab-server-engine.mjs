@@ -1951,6 +1951,11 @@ export function createDeckLabServerEngine(){
    const n=num(m[2]);
    if(Number.isFinite(n))return {e:{t:m[1].toLowerCase()==='draws'?'drawSeats':'millSeats',who:'opponents',n}};
   }
+  // Commander batch 11: "you may have target X get/gain/lose/discard/mill ..." = up to one target X (declining = no target).
+  if(m=/^you may have (target [^,]+?) (get|gain|lose|discard|mill|block|sacrifice|create|draw|become) (.+)$/i.exec(t)){
+   const r=effect(m[1]+' '+m[2].toLowerCase().replace(/(?<!s)$/,'s')+' '+m[3]);
+   if(r&&r.target&&!Array.isArray(r.target)&&!r.optional)return {...r,optional:true};
+  }
   if(m=/^you may (.+)$/i.exec(t)){
    const r=effect(m[1].replace(/^have CARDNAME deal /i,'CARDNAME deals '));
    if(r&&['draw','gain','scry','surveil','millSelf','tokens','artifactTokens','damage','counters',
@@ -4527,6 +4532,16 @@ export function createDeckLabServerEngine(){
   if(/^Reveal the top card of your library and put it into your hand\. You lose life equal to that card['’]s mana value if CARDNAME isn['’]t saddled\. Otherwise, each opponent loses that much life\.?$/i.test(text))return {target:null,effects:[{t:'broncoReveal'}]};
   // Koth, the Geomancer: "If that land is a Mountain, add {R}." (2026-12-23)
   {const landSub=/^(.+?)\. If that land is an? (Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Cave|Town), (.+)$/i.exec(text);if(landSub){const base=effects(landSub[1]+'.'),reward=effects(landSub[3]);if(base&&!base.target&&reward&&!reward.target)return {target:null,effects:[...base.effects,{t:'ifEventLandSub',sub:landSub[2],effects:reward.effects}]};}}
+  // Commander batch 11: Landfall "If that land is a Mountain, ..." with a target, or "... instead".
+  {const ls=/^([^.]+)\. If that land is an? (Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Cave|Town), (.+?)\.?$/i.exec(text);
+   if(ls){const baseText=ls[1]+'.',base=effects(baseText),inst=/ instead$/i.test(ls[3]);let altText=ls[3].replace(/ instead$/i,'');
+    if(inst){const dmg=/^CARDNAME deals (\d+) damage$/i.exec(altText);if(dmg)altText=baseText.replace(/deals \d+ damage/,'deals '+dmg[1]+' damage');
+     const those=/^those creatures (get .+)$/i.exec(altText),subj=/^(.+?) get [+-]\d+\/[+-]\d+/.exec(ls[1]);if(those&&subj)altText=subj[1]+' '+those[1];}
+    altText=altText[0].toUpperCase()+altText.slice(1).replace(/\.$/,'')+'.';
+    const same=r=>r&&r.kind!=='manual'&&r.effects?.length&&(r.target==null||base?.target!=null&&JSON.stringify(r.target)===JSON.stringify(base.target));
+    let alt=effects(altText);if(!same(alt)&&/\bthat creature\b/i.test(altText)&&base?.target!=null&&!Array.isArray(base.target))alt=effects(altText.replace(/\bthat creature\b/gi,'target creature'));
+    if(base&&base.kind!=='manual'&&base.effects?.length&&same(alt))
+     return {...base,effects:inst?[{t:'ifEventLandSub',sub:ls[2],effects:alt.effects,otherwise:base.effects}]:[...base.effects,{t:'ifEventLandSub',sub:ls[2],effects:alt.effects}]};}}
   // Elixir (2026-12-23).
   if(/^Shuffle all nonland cards from your graveyard into your library\. You gain life equal to the number of cards shuffled into your library this way\.?$/i.test(text))return {target:null,effects:[{t:'gyShuffle',nonland:true,gainEach:true}]};
   {const archway=/^Return a land you control to its owner['’]s hand\. If another Desert was returned this way, surveil (\d+)\.?$/i.exec(text);if(archway)return {target:null,effects:[{t:'bounceLand',desertSurveil:Number(archway[1])}]};}
@@ -18560,7 +18575,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='broncoReveal'){const x=s.players[p],top=x.library.shift();if(top){x.hand.push(top);const mv=Number(top.cmc??manaValueOfCost(costOf(top)))||0,me=onField(s,source?.id);log(s,(p?who(s,p)+' reveals ':'You reveal ')+top.name+' and put'+(p?'s':'')+' it into '+(p?'their':'your')+' hand.');
      if(mv>0){if(me?.saddledTurn===s.turn){for(const [q,y] of s.players.entries())if(q!==p&&!y.eliminated)loseLife(s,y,mv);}else loseLife(s,x,mv);}}continue;}
-   if(e.t==='ifEventLandSub'){const l=onField(s,e.landId);if(l?subtype(l,e.sub):new RegExp('\\b'+e.sub+'\\b').test(e.landTypes||'')){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
+   if(e.t==='ifEventLandSub'){const l=onField(s,e.landId);if(l?subtype(l,e.sub):new RegExp('\\b'+e.sub+'\\b').test(e.landTypes||'')){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}if(e.otherwise){apply(s,p,source,[...e.otherwise,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='ifCostSacType'){if((source?.costSacTypes||[]).some(t=>new RegExp('\\b'+e.type+'\\b').test(t))){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='ifCostDiscardNonland'){if(source?.costDiscardNonland){apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets);return;}continue;}
    if(e.t==='millSeat'){const q=s.thatPlayer;if(q!=null&&!s.players[q].eliminated)mill(s,q,e.n);continue;}

@@ -194,3 +194,14 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   assert.equal(t.s.players[1].life,18,'heroic: 2 damage');assert.equal(c.boost,1);
   console.log('Inspired untap trigger; Heroic with a target');
 }
+// ── Batch 11: Landfall "If that land is a Mountain ... instead"; "you may have target X ..." ──
+{
+  const hk=card('Akoum Hellkite','Creature — Dragon','Flying\nLandfall — Whenever a land you control enters, this creature deals 1 damage to any target. If that land is a Mountain, this creature deals 2 damage instead.',{power:'4',toughness:'4',keywords:['Flying']});auto(hk);
+  const hit=land=>{const {s,put,resolve}=table();put(0,hk);const l=put(0,card(land,'Basic Land — '+land,''),'hand');E.land(s,0,l.id);
+    if(s.pending?.kind==='target')E.targetDone(s,0,'player1');resolve();return 20-s.players[1].life;};
+  assert.equal(hit('Forest'),1,'any land: 1');assert.equal(hit('Mountain'),2,'Mountain: 2 instead');
+  const crawl=card('Caustic Crawler','Creature — Insect','Landfall — Whenever a land you control enters, you may have target creature get -1/-1 until end of turn.',{power:'4',toughness:'3'});auto(crawl);
+  const {s,put,resolve}=table();put(0,crawl);const elf=put(1,card('Elf','Creature — Elf','',{power:'1',toughness:'1'}));const l=put(0,card('Forest','Basic Land — Forest',''),'hand');E.land(s,0,l.id);
+  assert.equal(s.pending?.kind,'target');E.targetDone(s,0,elf.id);resolve();assert(s.players[1].graveyard.includes(elf),'-1/-1 kills the Elf');
+  console.log('Landfall land-type instead; you may have target');
+}
