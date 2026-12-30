@@ -420,3 +420,11 @@ console.log('Reveal a Dragon = behold');
   assert.equal(s.players[1].hand.length,1,'opponent exiled one card from hand');assert.equal(s.players[1].exile.length,1);
   console.log('Each opponent: per-opponent reading');
 }
+// ── Batch 30: "Each player X" read once per player (Centaur Peacemaker, Ichor Rats) ──
+{
+  const cp=card('Centaur Peacemaker','Creature — Centaur Cleric','When Centaur Peacemaker enters, each player gains 4 life.',{power:'3',toughness:'3',mana_cost:'{1}{G}{W}',cmc:3});auto(cp);
+  const {s,put,resolve}=table();put(0,card('Forest','Basic Land — Forest','({T}: Add {G}.)'));put(0,card('Forest','Basic Land — Forest','({T}: Add {G}.)'));put(0,card('Plains','Basic Land — Plains','({T}: Add {W}.)'));
+  const h=put(0,cp,'hand');E.cast(s,0,h.id);resolve();
+  assert.equal(s.players[0].life,24);assert.equal(s.players[1].life,24);
+  console.log('Each player: per-player reading');
+}
