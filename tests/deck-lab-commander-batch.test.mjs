@@ -1,0 +1,71 @@
+// Commander card batches (store, 2026-12-30: "/loop add cards to commander"). Each block plays the real card's text in
+// a small game: the card has to work by itself (no manual steps), and do what it says.
+import assert from 'node:assert/strict';
+import {deckLabEngineSource} from '../scripts/mtg/deck-lab-match.mjs';
+const E=new Function(deckLabEngineSource+'return Engine;')();
+const land={name:'Forest',type_line:'Basic Land — Forest',oracle_text:'',mana_cost:''};
+const legal={commander:'legal'};
+function table(){
+  const s=E.create([Array(60).fill(land),Array(60).fill(land)],{mode:'bot',random:()=>.4});E.keep(s,0);
+  for(const x of s.players){x.hand=[];x.field=[];x.graveyard=[];}s.phase='main1';s.active=0;s.priority=0;
+  let n=0;const put=(p,c,zone='field')=>{const a={...E.clone(c),id:'cb'+(++n),owner:p,tapped:false,sick:false,damage:0,boost:0};s.players[p][zone].push(a);return a;};
+  const resolve=()=>{for(let k=0;k<6&&s.stack?.length;k++){E.pass(s,s.priority);}};
+  return {s,put,resolve};
+}
+const card=(name,type_line,oracle_text,extra={})=>({name,type_line,oracle_text,mana_cost:'{0}',cmc:0,layout:'normal',keywords:[],legalities:legal,...extra});
+const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' should run by itself: '+(p.line||p.reason));return p;};
+
+// ── Expertise: cast a spell with mana value N or less from your hand for free ──
+{
+  const sram=card("Sram's Expertise",'Sorcery','Create three 1/1 colorless Servo artifact creature tokens.\nYou may cast a spell with mana value 3 or less from your hand without paying its mana cost.');
+  auto(sram);
+  const {s,put,resolve}=table();const me=s.players[0];
+  const big=put(0,card('Big Thing','Creature — Giant','',{mana_cost:'{5}',cmc:5,power:'5',toughness:'5'}),'hand');
+  const bear=put(0,card('Grizzly','Creature — Bear','',{mana_cost:'{1}{G}',cmc:2,power:'2',toughness:'2'}),'hand');
+  const spell=put(0,sram,'hand');
+  E.cast(s,0,spell.id);resolve();
+  if(s.pending)E.lookDone(s,0,[bear.id]);assert.equal(s.pending?.mode,'castOffer');E.cast(s,0,bear.id,null,null,{offer:true});resolve();
+  assert(me.field.some(c=>c.name==='Grizzly'),'the 2-drop is cast free');
+  assert(me.hand.includes(big),'the 5-drop is over the limit and stays in hand');
+  assert.equal(me.field.filter(c=>/Servo/.test(c.name)).length,3);
+  console.log("Sram's Expertise: three Servos, then a free spell of mana value 3 or less");
+}
+// ── Random discard: seeded, so the same game gives the same card every time ──
+{
+  const wail=card("Specter's Wail",'Sorcery','Target player discards a card at random.');auto(wail);
+  const run=()=>{const {s,put,resolve}=table();for(const n of ['A','B','C','D'])put(1,card(n,'Instant','Draw a card.'),'hand');
+    const sp=put(0,wail,'hand');E.cast(s,0,sp.id,'player1');if(s.pending?.kind==='target')E.targetDone(s,0,'player1');resolve();
+    return {left:s.players[1].hand.map(c=>c.name).join(''),gone:s.players[1].graveyard.map(c=>c.name).join('')};};
+  const a=run(),b=run();
+  assert.equal(a.left.length,3);assert.equal(a.gone.length,1);assert.deepEqual(a,b,'fixed seed: same discard both times');
+  const hymn=card('Each Opp','Sorcery','Each opponent discards a card at random.');auto(hymn);
+  const {s,put,resolve}=table();put(1,card('X','Instant','Draw a card.'),'hand');put(1,card('Y','Instant','Draw a card.'),'hand');put(0,card('Mine','Instant','Draw a card.'),'hand');
+  const h=put(0,hymn,'hand');E.cast(s,0,h.id);resolve();
+  assert.equal(s.players[1].hand.length,1);assert.equal(s.players[0].hand.length,1,'not me');
+  console.log('Random discard: target player / each opponent, seeded');
+}
+// ── Rallying Roar: pump and untap ──
+{
+  const roar=card('Rallying Roar','Instant','Creatures you control get +1/+1 until end of turn. Untap them.');auto(roar);
+  const {s,put,resolve}=table();const a=put(0,card('Bear','Creature — Bear','',{power:'2',toughness:'2'}));a.tapped=true;
+  const r=put(0,roar,'hand');E.cast(s,0,r.id);resolve();
+  assert.equal(a.tapped,false,'untapped');assert.equal(a.boost,1,'+1/+1 until end of turn');
+  console.log('Rallying Roar: +1/+1 and untap');
+}
+// ── Spiteful Blow: two targets, both destroyed ──
+{
+  const blow=card('Spiteful Blow','Sorcery','Destroy target creature and target land.');auto(blow);
+  const {s,put,resolve}=table();const bear=put(1,card('Bear','Creature — Bear','',{power:'2',toughness:'2'}));const f=put(1,land);
+  const b=put(0,blow,'hand');E.cast(s,0,b.id,[bear.id,f.id]);resolve();
+  assert(!s.players[1].field.includes(bear)&&!s.players[1].field.includes(f),'creature and land destroyed');
+  console.log('Spiteful Blow: creature and land');
+}
+// ── Yarok's Wavecrasher: returns ANOTHER creature, never itself ──
+{
+  const wave=card("Yarok's Wavecrasher",'Creature — Elemental','When this creature enters, return another creature you control to its owner\'s hand.',{power:'4',toughness:'4'});
+  wave.oracle_text=wave.oracle_text.replace('this creature','CARDNAME');auto({...wave,oracle_text:"When Yarok's Wavecrasher enters, return another creature you control to its owner's hand."});
+  const {s,put,resolve}=table();const elf=put(0,card('Elf','Creature — Elf','',{power:'1',toughness:'1'}));
+  const w=put(0,{...wave,oracle_text:"When Yarok's Wavecrasher enters, return another creature you control to its owner's hand."},'hand');E.cast(s,0,w.id);resolve();if(s.pending)E.lookDone(s,0,[elf.id]);resolve();
+  assert(s.players[0].hand.includes(elf),'the other creature goes back');assert(s.players[0].field.some(c=>c.id===w.id),'itself stays');
+  console.log("Yarok's Wavecrasher: returns another creature, keeps itself");
+}

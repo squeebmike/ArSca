@@ -1166,6 +1166,9 @@ export function createDeckLabServerEngine(){
   // Curse-Marred Demon (2026-12-23); the pick uses the game's fixed-seed shuffle.
   if(m=/^discard (a|one|two|three|\d+) cards? at random$/i.exec(t))return {e:{t:'randomDiscard',n:num(m[1]),self:true}};
   if(m=/^target opponent discards (a|one|two|three|\d+) cards? at random$/i.exec(t))return {target:'opponent',e:{t:'randomDiscard',n:num(m[1])}};
+  // Commander batch 1 (2026-12-30): Resounding Scream, Specter's Wail ("target player"), Hymn-style "each opponent".
+  if(m=/^target player discards (a|one|two|three|\d+) cards? at random$/i.exec(t))return {target:'player',e:{t:'randomDiscard',n:num(m[1])}};
+  if(m=/^each opponent discards (a|one|two|three|\d+) cards? at random$/i.exec(t))return {e:{t:'randomDiscard',n:num(m[1]),opps:true}};
   if(/^you may cast spells from your graveyard this turn, and if a card would be put into your graveyard from anywhere this turn, exile it instead$/i.test(t))
    return {e:{t:'graveCastTurn',spells:true,exile:true}};
   if(/^creature cards in your graveyard gain ["“]you may cast this card from your graveyard["”] until end of turn$/i.test(t))return {e:{t:'graveCastTurn'}};
@@ -1366,6 +1369,8 @@ export function createDeckLabServerEngine(){
   if(m=/^(?:its|that creature['’]s|that permanent['’]s) controller creates (.+)$/i.exec(t)){const r=effect('create '+m[1]);if(r&&!r.target)return {e:{t:'ctlDo',e:r.e}};}
   if(m=/^(?:its|that creature['’]s|that permanent['’]s) controller (manifests dread|investigates|scries \w+|surveils \w+|mills \w+ cards?)$/i.exec(t)){const r=effect(m[1].replace(/^(\w+?)(?:ie)?s\b/,(w,b)=>/ies$/.test(w)?b+'y':b));if(r&&!r.target)return {e:{t:'ctlDo',e:r.e}};}
   if(m=/^return (another|a) (permanent|nonland permanent) you control to its owner['’]s hand$/i.exec(t))return {e:{t:'returnByColor',colors:null,perm:m[2].toLowerCase(),other:m[1].toLowerCase()==='another'}};
+  // Commander batch 1 (2026-12-30): Yarok's Wavecrasher, Ambush Krotiq.
+  if(/^return another creature you control to its owner['’]s hand$/i.test(t))return {e:{t:'returnByColor',colors:null,otherCreature:true}};
   if(m=/^return a (?:(white|blue|black|red|green) )?creature you control to its owner['’]s hand$/i.exec(t))
    return {e:{t:'returnByColor',colors:m[1]?[COLOR_OF[m[1].toLowerCase()]]:null}};
   if(/^return a land you control to its owner['’]s hand$/i.test(t))return {e:{t:'bounceLand'}};
@@ -2303,6 +2308,17 @@ export function createDeckLabServerEngine(){
   // Lady Octopus, Inspired Inventor (2026-12-24).
   {const m=/^You may cast an? (artifact|creature|instant|sorcery|enchantment) spell from your hand with mana value less than or equal to the number of ([a-z]+) counters on CARDNAME without paying its mana cost\.$/i.exec(text),spec=m&&cardSpec(m[1]+' card');
    if(spec)return {target:null,effects:[{t:'handFreeCast',n:0,capCounter:m[2].toLowerCase(),spec}]};}
+  // Commander batch 1 (2026-12-30): the Expertise cycle -- "You may cast a spell with mana value N or less from your
+  // hand without paying its mana cost." (also "a creature spell", "an instant or sorcery spell", ...).
+  {const m=/^You may cast an? (?:(artifact|creature|instant|sorcery|enchantment|instant or sorcery|noncreature) )?spell with mana value (\d+) or less from your hand without paying its mana cost\.$/i.exec(text);
+   const spec=m&&m[1]?cardSpec(m[1]+' card'):null;
+   if(m&&(!m[1]||spec))return {target:null,effects:[{t:'handFreeCast',n:Number(m[2]),...(spec?{spec}:{})}]};}
+  // Spiteful Blow, Fumarole-style "Destroy target creature and target land.": read as two sentences.
+  {const m=/^(Destroy|Exile|Tap|Untap) target ([a-z]+(?: [a-z]+)?) and target ([a-z]+(?: [a-z]+)?)\.$/.exec(text);
+   if(m&&m[2]!==m[3]){const r=effects(m[1]+' target '+m[2]+'. '+m[1]+' target '+m[3]+'.');if(r&&r.kind!=='manual'&&Array.isArray(r.target)&&r.target.length===2)return r;}}
+  // Rallying Roar, Rally to Battle: "Creatures you control get +N/+N until end of turn. Untap them."
+  {const m=/^(Creatures you control get \+\d+\/\+\d+ until end of turn\.) Untap them\.$/i.exec(text);
+   if(m){const a=effects(m[1]),b=effects('Untap all creatures you control.');if(a&&b&&!a.target&&!b.target)return {target:null,effects:[...a.effects,...b.effects]};}}
   // Nita, Forum Conciliator (2026-12-24).
   if(/^Exile target instant or sorcery card from an opponent['’]s graveyard\. You may cast it this turn, and mana of any type can be spent to cast that spell\. If that spell would be put into a graveyard, exile it instead\.$/i.test(text)){
    const r=effects("Exile target instant or sorcery card from an opponent's graveyard.");
@@ -18399,7 +18415,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
     if(e.drawSame)for(let k=0;k<handN;k++)draw(s,p);
     continue;
    }
-   if(e.t==='randomDiscard'){if(e.self){doDiscard(s,p,shuffled(s.players[p].hand,()=>shuffleRandom(s)).slice(0,e.n).map(c=>c.id));continue;}if(tp!==null)doDiscard(s,tp,shuffled(s.players[tp].hand,()=>shuffleRandom(s)).slice(0,e.n).map(c=>c.id));continue;}
+   if(e.t==='randomDiscard'){if(e.opps){s.players.forEach((x,q)=>{if(q!==p&&!x.eliminated)doDiscard(s,q,shuffled(x.hand,()=>shuffleRandom(s)).slice(0,e.n).map(c=>c.id));});continue;}if(e.self){doDiscard(s,p,shuffled(s.players[p].hand,()=>shuffleRandom(s)).slice(0,e.n).map(c=>c.id));continue;}if(tp!==null)doDiscard(s,tp,shuffled(s.players[tp].hand,()=>shuffleRandom(s)).slice(0,e.n).map(c=>c.id));continue;}
    if(e.t==='preventIncomingCombat'){if(t)t.preventIncomingCombat=s.turn;continue;}
    if(e.t==='preventDamage'){
     const recipient=e.who==='you'?s.players[p]:e.who==='source'?onField(s,source.id):tp===null?t:s.players[tp];
@@ -20027,7 +20043,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    }
    if(e.t==='adapt'){const me=onField(s,source.source||source.id);if(me&&!(me.counters?.['+1/+1']>0)){putCounters(me,{'+1/+1':e.n});log(s,me.name+' adapts.');}continue;}
    if(e.t==='returnByColor'){
-    const candidates=s.players[p].field.filter(c=>(e.perm?!(e.other&&c.id===source.id)&&!(e.perm==='nonland permanent'&&isLand(c)):isCreature(c))&&(!e.colors||colorsOf(c).some(color=>e.colors.includes(color))));
+    const candidates=s.players[p].field.filter(c=>(e.perm?!(e.other&&c.id===source.id)&&!(e.perm==='nonland permanent'&&isLand(c)):isCreature(c)&&!(e.otherCreature&&c.id===source.id))&&(!e.colors||colorsOf(c).some(color=>e.colors.includes(color))));
     if(!candidates.length)continue;
     if(candidates.length===1||botSeat(s,p)){
      const c=candidates.sort((a,b)=>Number(!a.token)-Number(!b.token)||pw(a)-pw(b))[0];
