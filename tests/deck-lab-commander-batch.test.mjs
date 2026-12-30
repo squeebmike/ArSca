@@ -400,3 +400,13 @@ console.log('Reveal a Dragon = behold');
   assert.equal(s.players[1].hand.length,before-1,'opponent discarded one at random');
   console.log('Hypnotic Specter: random discard');
 }
+// ── Batch 28: "that player/opponent X" read as target player X aimed at the damaged player ──
+{
+  const gm=card('Graveblade Marauder','Creature — Human Warrior','Deathtouch\nWhenever Graveblade Marauder deals combat damage to a player, that player loses life equal to the number of creature cards in your graveyard.',{power:'1',toughness:'4'});auto(gm);
+  const {s,put}=table();const c=put(0,gm);c.summoningSick=false;c.sick=false;
+  for(let i=0;i<3;i++)put(0,card('Dead'+i,'Creature — Zombie','',{power:'1',toughness:'1'}),'graveyard');
+  s.phase='attack';E.attack(s,0,[c.id]);
+  for(let k=0;k<40&&s.phase!=='main2';k++){if(s.pending){E.lookDone(s,s.pending.controller,[s.pending.ids?.[0]]);continue;}if(s.phase==='block'){E.block(s,1,{});continue;}E.pass(s,s.priority);}
+  assert.equal(s.players[1].life,20-1-3,'1 combat + 3 life loss');
+  console.log('That player: target player reading');
+}

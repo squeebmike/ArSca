@@ -2284,6 +2284,11 @@ export function createDeckLabServerEngine(){
    if(dp&&own&&own.kind!=='manual')return own;
    if(dp){const r=effects('That player '+dp[1]);
    if(r&&r.kind!=='manual'&&!r.target&&r.effects?.length&&!/"who":"defending"/.test(JSON.stringify(r.effects)))return {target:null,effects:[{t:'asDefender',effects:r.effects}]};}}
+  // Commander batch 28: "That player/opponent X" -- read as "Target player X" aimed at the player the trigger names (Shocker, Raven Guild Master, Graveblade Marauder).
+  {const tpm=!effects.noThat&&/^[Tt]hat (player|opponent) (.+)$/.exec(text);let own=null;if(tpm){effects.noThat=true;try{own=effects(text);}finally{effects.noThat=false;}}
+   if(tpm&&own&&own.kind!=='manual')return own;
+   if(tpm){effects.noThat=true;let r=null;try{r=effects('Target '+tpm[1]+' '+tpm[2]);}finally{effects.noThat=false;}
+    if(r&&r.kind!=='manual'&&(r.target==='player'||r.target==='opponent')&&r.effects?.length&&!/"slot"|"groupSlots"/.test(JSON.stringify(r.effects)))return {target:null,effects:[{t:'aimThatPlayer',effects:r.effects}]};}}
   // Commander batch 21: planeswalker deck helpers -- "[You may s]earch your library and/or graveyard for a card named N, reveal it, and put it into your hand. If you search your library this way, shuffle."
   {const nm=/^(?:[Yy]ou may s|[Ss])earch your library and\/or graveyard for a card named (.+?), reveal it, (?:and|then) put it into your hand\. If you search your library this way, shuffle\.$/.exec(text);
    if(nm)return {target:null,effects:[{t:'namedLibOrGrave',name:nm[1]}]};}
@@ -19384,6 +19389,7 @@ for(const c of field||[])if(isLand(c)&&support(c).minLands)c.lowLands=nl<support
    if(e.t==='setSourceShield'){const c=s.players.flatMap(x=>x.field).find(f=>f.id===e.id)||s.stack.find(it=>it.card?.id===e.id)?.card;
     (s.players[p].sourceShields||=[]).push({id:e.id,turn:s.turn,by:source.name});log(s,source.name+': the next damage '+(c?.name||'that source')+' would deal to '+(p?who(s,p):'you')+' this turn is prevented.');continue;}
    if(e.t==='removeSelfFromCombat'){const me=onField(s,source.id);if(me){s.attackers=s.attackers.filter(id=>id!==me.id);if(s.blocks)delete s.blocks[me.id];log(s,me.name+' is removed from combat.');}continue;}
+   if(e.t==='aimThatPlayer'){const q=s.thatPlayer;if(q==null||!s.players[q]||s.players[q].eliminated)continue;apply(s,p,source,[...e.effects,...list.slice(i+1)],'player'+q,q);return;}// Commander batch 28
    if(e.t==='asDefender'){const d=s.defOf?.[source.id]??(s.attackers.includes(source.id)?nextPlayer(s,p):null);if(d==null||!s.players[d]||s.players[d].eliminated)continue;apply(s,p,source,[...e.effects,...list.slice(i+1)],allTargets,d);return;}
    if(e.t==='namedLibOrGrave'){const x=s.players[p],nm=e.name.replace(/CARDNAME/g,source.name);
     const li=x.library.findIndex(c=>c.name===nm||c.name.split(' // ')[0]===nm);
@@ -22685,7 +22691,7 @@ s.thatPlayer=dp;if(s.result)break;
  if(r.effects.some(e=>e.t==='discardDealt')){
   queueRulesTrigger(s,o,c,{...r,effects:r.effects.map(e=>e.t==='discardDealt'?{t:'discard',n:kind.damage,victim:dp}:e)});continue;
  }
- log(s,c.name+' dealt combat damage: its ability triggers.');if(r.target)trigger(s,o,c,r);else apply(s,o,c,r.effects.some(e=>e.eventAmount)?bindEvent(r,null,kind.damage,dp).effects/* Kotis (2026-12-26) */:r.effects,null);}}
+ log(s,c.name+' dealt combat damage: its ability triggers.');if(r.target)trigger(s,o,c,r);else apply(s,o,c,r.effects.some(e=>e.eventAmount)?bindEvent(r,null,kind.damage,dp).effects/* Kotis (2026-12-26) */:r.effects,null,dp/* Commander batch 28: "that player" */);}}
  const combatPower=(s,c)=>Math.max(0,has(c,'assign-toughness')||(has(c,'assign-toughness-over')||s.players.find(x=>x.field.includes(c))?.kingpinCombatTurn===s.turn)&&tg(c)>pw(c)?tg(c):(support(c).hooks||[]).some(h=>h.on==='b37AbsPower')?Math.abs(pw(c)):pw(c));// b37AbsPower: Loot, the Anomaly
  function combatDamageInner(s,first){
   const A=s.active,att=s.players[A],assignments=new Map();
