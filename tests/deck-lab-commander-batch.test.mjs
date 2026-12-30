@@ -331,3 +331,17 @@ const auto=c=>{const p=E.support(c);assert.notEqual(p.kind,'manual',c.name+' sho
   assert(v.s.players[0].hand.some(c=>c.name==='Sorin, Vampire Lord'),'found in the graveyard');
   console.log('Cast from hand; named card from library or graveyard');
 }
+// ── Batch 22: prevention wordings; "Add X mana of any one color, where X is ..." ──
+{
+  const smith=card('Argivian Blacksmith','Creature — Human Artificer','{T}: Prevent the next 2 damage that would be dealt to target artifact creature this turn.',{power:'2',toughness:'2'});auto(smith);
+  const {s,put,resolve}=table();const b=put(0,smith),golem=put(0,card('Golem','Artifact Creature — Golem','',{power:'3',toughness:'3'}));
+  E.activate(s,0,b.id,0,golem.id);resolve();
+  const shock=put(1,card('Shock','Instant','Shock deals 2 damage to any target.'),'hand');s.priority=1;E.cast(s,1,shock.id,golem.id);resolve();
+  assert(!(s.players[0].field.find(f=>f.id===golem.id).damage>0),'2 prevented');
+  const weaver=card('Sanctum Weaver','Enchantment Creature — Dryad','{T}: Add X mana of any one color, where X is the number of enchantments you control.',{power:'0',toughness:'2'});auto(weaver);
+  const harabaz=card('Harabaz Druid','Creature — Human Druid Ally','{T}: Add X mana of any one color, where X is the number of Allies you control.',{power:'0',toughness:'1'});auto(harabaz);
+  const t=table();const w=t.put(0,weaver);t.put(0,card('Aura','Enchantment',''));const h=t.put(0,harabaz);t.put(0,card('Ally','Creature — Elf Ally','',{power:'1',toughness:'1'}));
+  const bear=t.put(0,card('Bear','Creature — Bear','',{power:'2',toughness:'2',mana_cost:'{1}{G}{G}',cmc:3}),'hand');E.cast(t.s,0,bear.id);t.resolve();
+  assert(t.s.players[0].field.some(f=>f.name==='Bear'),'Harabaz 2 + Weaver 2 pay for {1}{G}{G}');
+  console.log('Prevention wordings; X mana of one color');
+}

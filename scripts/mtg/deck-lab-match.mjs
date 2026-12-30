@@ -665,6 +665,11 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
   if(m=/^CARDNAME deals (\d+) damage to each creature( without flying)? and each player$/i.exec(t))
    return {e:{t:'damage',n:Number(m[1]),who:'creatures-and-players',...(m[2]?{grounded:true}:{})}};
   if(m=/^(?:it|CARDNAME) (?:also )?deals (\d+) damage to that creature['’]s controller$/i.exec(t))return {e:{t:'damageController',n:Number(m[1])}};
+  // Commander batch 22: "this turn to target X" word order; "target player or planeswalker"; "target artifact/legendary creature [you control]".
+  if(m=/^prevent the next (\d+) damage that would be dealt this turn to (.+)$/i.exec(t)){const r=effect('prevent the next '+m[1]+' damage that would be dealt to '+m[2]+' this turn');if(r)return r;}
+  if(m=/^prevent the next (\d+) damage that would be dealt to target player or planeswalker this turn$/i.exec(t))return {target:'player-or-walker',e:{t:'preventDamage',n:Number(m[1]),who:'target'}};
+  if(m=/^prevent the next (\d+) damage that would be dealt to target ((?:artifact |legendary |attacking |blocking |white |green |red |blue |black |nontoken )*creature(?: you control)?) this turn$/i.exec(t)){
+   if(!/^creature$/i.test(m[2])){const f=permanentTarget(m[2]);if(f)return {target:f,e:{t:'preventDamage',n:Number(m[1]),who:'target'}};}}
   if(m=/^prevent (?:the next (\d+)|all) damage that would be dealt to (any target|target (?:creature|player|creature or player)|you|CARDNAME) this turn$/i.exec(t)){
    const aim=m[2].toLowerCase();
    const target=aim==='target creature'?'creature':aim==='target player'?'player':aim==='target creature or player'?'creature-or-player':aim==='any target'?'any':null;
@@ -8612,6 +8617,10 @@ export const deckLabEngineSource=String.raw`const Engine=(()=>{
    if(/^\{T\}: Add X mana of any one color, where X is the greatest number of creatures you control that have a creature type in common\.$/.test(l)){
     extra.variableMana={kind:'commonType'};extra.oneColor=true;return false;
    }
+   // Commander batch 22: "{T}: Add X mana of any one color, where X is the number of enchantments/Allies you control / creature cards in your graveyard / the greatest toughness among other creatures you control".
+   if(mm=/^\{T\}: Add X mana of any one color, where X is (?:the number of (enchantments|artifacts|lands|creatures|[A-Z][a-z'-]+?)s? you control|the number of (creature|land|artifact|instant and sorcery) cards in your graveyard|(the greatest toughness among other creatures you control))\.$/.exec(l)){
+    extra.variableMana=mm[1]?{kind:'ownCount',type:mm[1].replace(/s$/,'').replace(/^Allie$/,'Ally').replace(/ie$/,'y')}:mm[2]?{kind:'graveCount',type:mm[2]}:{kind:'greatestOtherTough'};extra.oneColor=true;return false;
+   }
    if(mm=/^\{T\}: Add \{([WUBRGC])\} for each ([A-Z][a-z'-]+) you control\.$/.exec(l)){
     extra.variableMana={kind:'subtype',type:mm[2],color:mm[1]};return false;
    }
@@ -12599,6 +12608,9 @@ function b37Apply(s,p,source,e,rest,allTargets,target){
     variable.kind==='power'?Array.from({length:Math.max(0,pw(c))},()=>ANY_COLOR):
     variable.kind==='b37Greatest'?Array.from({length:Math.max(0,...field.filter(isCreature).map(pw))},()=>ANY_COLOR):// (bot 37) Avatar Kyoshi
     variable.kind==='charge'?Array.from({length:Math.max(0,c.counters?.charge||0)},()=>ANY_COLOR):
+    variable.kind==='ownCount'?field.filter(card=>/^[a-z]/.test(variable.type)?new RegExp('\\b'+cap(variable.type)+'\\b').test(sourceTypes(card)):subtype(card,variable.type)).map(()=>ANY_COLOR):
+    variable.kind==='graveCount'?(graveyard||[]).filter(card=>variable.type==='instant and sorcery'?/\b(Instant|Sorcery)\b/.test(card.type_line||''):new RegExp('\\b'+cap(variable.type)+'\\b').test(card.type_line||'')).map(()=>ANY_COLOR):
+    variable.kind==='greatestOtherTough'?Array.from({length:Math.max(0,...field.filter(card=>card!==c&&isCreature(card)).map(tg))},()=>ANY_COLOR):
     variable.kind==='chargeC'?Array.from({length:Math.max(0,c.counters?.charge||0)},()=>['C']):
     variable.kind==='grave-permanents'?(graveyard||[]).filter(permanentCard).map(()=>ANY_COLOR):
     variable.kind==='otherCreatures'?field.filter(card=>card!==c&&isCreature(card)).map(()=>[...variable.colors]):
