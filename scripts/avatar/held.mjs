@@ -97,6 +97,23 @@ export function cropToJpeg(video, box, canvas = document.createElement('canvas')
 // What goes on the wire, checked (shared with the Live Studio room, which has no 3D code).
 import { cleanHeld } from './avatar-room.mjs';
 export { cleanHeld };
+// Which of the show's books is in your hands: each cover boiled down to a tiny colour picture (6 x 9), compared with
+// the camera's cut-out. Close enough and the stage draws that cover's clean art on the book instead of the camera's.
+export function describeImage(source, canvas = document.createElement('canvas')) {
+  canvas.width = 6; canvas.height = 9;
+  const g = canvas.getContext('2d', { willReadFrequently: true }); g.drawImage(source, 0, 0, 6, 9);
+  return normalize(Array.from(g.getImageData(0, 0, 6, 9).data).filter((_, i) => i % 4 !== 3));
+}
+export function normalize(v) {
+  const mean = v.reduce((a, b) => a + b, 0) / v.length, c = v.map(x => x - mean), n = Math.hypot(...c) || 1;
+  return c.map(x => x / n);
+}
+// list: [{ i, d }] -> the best i at or above `min` similarity, else null.
+export function bestCover(desc, list = [], min = 0.82) {
+  let best = null, bs = min;
+  for (const e of list) { if (!e?.d || e.d.length !== desc.length) continue; const s = e.d.reduce((a, x, k) => a + x * desc[k], 0); if (s >= bs) { bs = s; best = e.i; } }
+  return best;
+}
 export const sidesCode = sides => (sides.includes('left') && sides.includes('right') ? 'lr' : sides.includes('left') ? 'l' : 'r');
 
 // The card in the avatar's hands. parent = what the avatar stands in (the stage slot's group, or the scene).
@@ -108,14 +125,17 @@ export class HeldItem {
     this.mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), [edge, edge, edge, edge, this.front, edge]);
     this.mesh.visible = false; this.mesh.renderOrder = 2;
     parent.add(this.mesh);
-    this.state = null; this.at = -Infinity; this.tex = null; this.img = ''; this.show = 0;
+    this.state = null; this.at = -Infinity; this.tex = null; this.img = ''; this.show = 0; this.coverOf = () => null;
     this.pos = new THREE.Vector3(); this.size = new THREE.Vector2(0.2, 0.3);
   }
   set(d, now) {
     this.state = d; this.at = now;
-    if (d?.img && d.img !== this.img) {
-      this.img = d.img;
-      const tex = new THREE.TextureLoader().load(d.img, () => { this.front.map = tex; this.front.needsUpdate = true; if (this.tex && this.tex !== tex) this.tex.dispose(); this.tex = tex; });
+    // A recognised book: its clean cover. Otherwise the camera's cut-out.
+    const src = (d?.c != null && this.coverOf(d.c)) || d?.img;
+    if (src && src !== this.img) {
+      this.img = src;
+      const loader = new THREE.TextureLoader(); loader.setCrossOrigin('anonymous');
+      const tex = loader.load(src, () => { this.front.map = tex; this.front.needsUpdate = true; if (this.tex && this.tex !== tex) this.tex.dispose(); this.tex = tex; });
       tex.colorSpace = THREE.SRGBColorSpace;
     }
   }
@@ -137,7 +157,9 @@ export class HeldItem {
     // Picture x runs to the avatar's +X (its left, on screen right); picture y runs down.
     const target = anchor.clone().add(new THREE.Vector3(d.r.cx * S, -d.r.cy * S, 0.035));
     this.pos.lerp(target, first ? 1 : 0.45);
-    this.size.lerp(new THREE.Vector2(d.r.w * S, d.r.h * S), first ? 1 : 0.3);
+    // A known cover keeps a comic's shape (1 : 1.54) whatever the camera's box was.
+    const w = d.r.w * S, h = d.c != null && this.coverOf(d.c) ? w * 1.54 : d.r.h * S;
+    this.size.lerp(new THREE.Vector2(w, h), first ? 1 : 0.3);
     this.mesh.position.copy(this.pos);
     this.mesh.scale.set(this.size.x, this.size.y, Math.max(0.004, 0.02 * S));
     const roll = grips.length === 2 ? Math.atan2(grips[0].y - grips[1].y, grips[0].x - grips[1].x) : 0;

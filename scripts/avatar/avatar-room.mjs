@@ -1,6 +1,7 @@
 // The Live Studio room's avatar rules (pure, so they're testable without Cloudflare): the stage settings, the
 // character select, which moves exist, and the gesture arm switch with its cooldown.
 import { CHARACTERS } from './characters.mjs';
+import { PROPS_DEFAULTS, cleanPropsConfig, allGear, MAX_BOOKS } from './props-config.mjs';
 
 export const AVATAR_MOVES = ['wave', 'celebrate', 'point', 'bow', 'slam', 'shrug', 'thumbsUp'];
 export const AVATAR_GESTURES = { handsUp: 'celebrate', thumbsUp: 'thumbsUp' };
@@ -38,13 +39,15 @@ export function addUpload(uploads = [], { id, name, seat }, avatar, now) {
 export const AVATAR_DEFAULTS = {
   on: false, layout: 'duo', face: 25, size: 100, lift: 0, tags: true, gestures: false, sfx: true,
   seats: [{ seat: 'shawn', name: 'SHAWN', character: 'blank' }, { seat: 'champ', name: 'CHAMP', character: 'blank-teal' }],
+  // Hats, gloves, mics and the counter's books (props-config.mjs).
+  props: PROPS_DEFAULTS,
 };
 export const cleanSeat = v => String(v || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30);
 const cleanName = v => String(v || '').replace(/[\u0000-\u001f<>]/g, ' ').trim().toUpperCase().slice(0, 16);
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : d; };
 
 // Merge a change from the dashboard into the stage settings. Unknown characters and bad values are refused.
-export function validateAvatar(input = {}, prev = AVATAR_DEFAULTS, uploads = []) {
+export function validateAvatar(input = {}, prev = AVATAR_DEFAULTS, uploads = [], gear = []) {
   const p = { ...AVATAR_DEFAULTS, ...prev, seats: (prev.seats || AVATAR_DEFAULTS.seats).map(s => ({ ...s })) };
   if (input == null || typeof input !== 'object') throw new Error('Avatar settings are missing');
   const out = { ...p };
@@ -53,6 +56,7 @@ export function validateAvatar(input = {}, prev = AVATAR_DEFAULTS, uploads = [])
   if ('face' in input) out.face = num(input.face, 0, 70, p.face);
   if ('size' in input) out.size = num(input.size, 40, 200, p.size);
   if ('lift' in input) out.lift = num(input.lift, -100, 100, p.lift);
+  if ('props' in input) out.props = cleanPropsConfig(input.props, p.props, gear);
   if ('seats' in input) {
     if (!Array.isArray(input.seats) || input.seats.length !== 2) throw new Error('Avatar seats must be two');
     out.seats = input.seats.map((s, i) => {
@@ -104,7 +108,7 @@ export function seatIndex(avatar, who) {
   if (i < 0) throw new Error('Avatar seat not found');
   return i;
 }
-export const publicAvatar = (avatar, sel, linked, uploads = []) => ({ ...avatar, select: sel || null, linked: !!linked, characters: allCharacters(uploads).map(({ id, name, color, tag, intro, kind, seat }) => ({ id, name, color, tag, intro, ...(kind === 'upload' ? { kind, seat } : {}) })) });
+export const publicAvatar = (avatar, sel, linked, uploads = [], gear = []) => ({ ...avatar, select: sel || null, linked: !!linked, gear: allGear(gear), characters: allCharacters(uploads).map(({ id, name, color, tag, intro, kind, seat }) => ({ id, name, color, tag, intro, ...(kind === 'upload' ? { kind, seat } : {}) })) });
 
 // A held-item message from a seat (avatar/held.mjs): { img?: small JPEG data URL, r:{cx,cy,w,h} in shoulder-widths
 // from the gripping hand(s), s:'l'|'r'|'lr' }. Anything malformed -> null (the stage then shows nothing).
@@ -115,5 +119,8 @@ export function cleanHeld(d) {
   const s = ['l', 'r', 'lr'].includes(d.s) ? d.s : null;
   if (!s) return null;
   const img = typeof d.img === 'string' && d.img.length < 100000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.img) ? d.img : null;
-  return { r: { cx: r.cx, cy: r.cy, w: r.w, h: r.h }, s, img };
+  // c: which of the show's books (props.books) it was recognised as, so the stage can draw that cover's clean art.
+  const out = { r: { cx: r.cx, cy: r.cy, w: r.w, h: r.h }, s, img };
+  if (Number.isInteger(d.c) && d.c >= 0 && d.c < MAX_BOOKS) out.c = d.c;
+  return out;
 }

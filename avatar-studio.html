@@ -32,6 +32,12 @@
   h2{margin:14px 0 2px;font:900 12px/1.2 system-ui;letter-spacing:.08em;color:var(--gold)}
   #stagebox{border-top:1px solid var(--line);margin-top:12px}
   #st-moves{flex-wrap:wrap}#st-moves button{flex:1 1 30%;padding:6px 4px;font-size:11px}
+  .pr-seat{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-top:8px}.pr-seat b{font-size:12px}
+  #bk-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;max-height:340px;overflow:auto}
+  .bk{position:relative;padding:0;border:2px solid transparent;border-radius:6px;background:none;cursor:pointer;opacity:.45}.bk img{width:100%;display:block;border-radius:4px}
+  .bk.in{opacity:1;border-color:#b07cff}.bk.next{border-color:#9dff3a;box-shadow:0 0 0 2px #9dff3a}
+  .bk .x{position:absolute;right:2px;top:2px;width:20px;height:20px;padding:0;border-radius:50%;background:#111;color:#fff;font:700 13px/1 system-ui;border:1px solid #555}.bk i{position:absolute;left:2px;top:2px;background:#9dff3a;color:#111;font:700 10px system-ui;padding:1px 3px;border-radius:3px;font-style:normal}
+  .bk b{position:absolute;right:2px;bottom:2px;background:#9dff3a;color:#111;font:700 10px system-ui;padding:1px 4px;border-radius:3px}
   video{display:none}
 </style>
 </head>
@@ -74,6 +80,27 @@
     <div class="row"><div><label id="st-host1" for="st-char1">Host 2 character</label><select id="st-char1"></select></div><div><label for="st-name1">Name plate</label><input id="st-name1" type="text" maxlength="16"></div></div>
     <label>My moves on the show</label>
     <div class="row" id="st-moves"></div>
+    <h2>PROPS</h2>
+    <div class="help" style="margin-top:0">Close your hand on a prop to grab it, open it to let go. Throw it, catch it, drop it on the counter and pick it back up. Let go of the hat on your head and it stays on, however it's tilted or turned, backwards too.</div>
+    <label class="check"><input id="pr-on" type="checkbox"> Props on the show</label>
+    <label class="check"><input id="pr-counter" type="checkbox"> Counter in front of each host</label>
+    <div class="pr-seat"><b id="pr-host0">Host 1</b>
+      <div class="row"><div><label for="pr-hat0">Hat</label><select id="pr-hat0"></select></div><div><label for="pr-mic0">Mic</label><select id="pr-mic0"></select></div></div>
+      <div class="row"><div><label for="pr-glove0">Gauntlet / glove</label><select id="pr-glove0"></select></div><div><label for="pr-hand0">On hand</label><select id="pr-hand0"><option value="r">Right</option><option value="l">Left</option></select></div></div>
+    </div>
+    <div class="pr-seat"><b id="pr-host1">Host 2</b>
+      <div class="row"><div><label for="pr-hat1">Hat</label><select id="pr-hat1"></select></div><div><label for="pr-mic1">Mic</label><select id="pr-mic1"></select></div></div>
+      <div class="row"><div><label for="pr-glove1">Gauntlet / glove</label><select id="pr-glove1"></select></div><div><label for="pr-hand1">On hand</label><select id="pr-hand1"><option value="r">Right</option><option value="l">Left</option></select></div></div>
+    </div>
+    <div class="row" style="margin-top:6px"><button id="pr-reset">PUT MY PROPS BACK</button></div>
+    <label for="gear-file">Add a model from Codex (.glb)</label>
+    <input id="gear-file" type="file" accept=".glb">
+    <div class="row"><select id="gear-kind"><option value="hat">Hat</option><option value="glove">Gauntlet / glove</option><option value="mic">Mic</option></select><button id="gear-up" class="go">UPLOAD MODEL</button></div>
+    <h2>BOOK BOX</h2>
+    <div class="help" style="margin-top:0">Every book in your box is yours to hold. Reach into the box on your counter and close your hand to pull out the next one. Let go of it over the box to put it back, or set it down on the counter. Tap a cover in your box to make it the next one out. Tap one that isn't in your box to add it.</div>
+    <div class="row"><button id="bk-load">LOAD THIS WEEK'S FOC BOOKS</button><button id="bk-clear">EMPTY MY BOX</button></div>
+    <div class="help" id="bk-count"></div>
+    <div id="bk-grid"></div>
   </div>
   <div class="row">
     <div><label for="shot">Shot</label><select id="shot"><option value="waist">Waist up</option><option value="chest">Chest up</option><option value="full">Full body</option></select></div>

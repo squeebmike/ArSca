@@ -1,4 +1,5 @@
 import { UPLOAD_ID, MAX_UPLOAD_BYTES, uploadKey, looksLikeVrm } from './avatar/avatar-room.mjs';
+import { GEAR_ID, PROP_KINDS, MAX_GEAR_BYTES, gearKey } from './avatar/props-config.mjs';
 
 // GET ?id=up-… streams the file; POST ?seat=&name= with the .vrm as the body saves it and puts that host in it.
 async function avatarFile(request,env,deps,url,room,storeId) {
@@ -8,6 +9,13 @@ async function avatarFile(request,env,deps,url,room,storeId) {
   if (!await room.checkAvatarToken(token)) return deps.json({ok:false,error:'Expired or revoked avatar link'},403);
   if (request.method==='GET') {
     const id=String(url.searchParams.get('id')||'');
+    // A hat / glove / mic model (avatar/props.mjs).
+    if (GEAR_ID.test(id)) {
+      if (!await room.hasAvatarGear(id)) return deps.json({ok:false,error:'Model not found'},404);
+      const obj=await bucket.get(gearKey(storeId,id));
+      if (!obj) return deps.json({ok:false,error:'Model not found'},404);
+      return new Response(obj.body,{headers:{'Content-Type':'model/gltf-binary','Cache-Control':'private, max-age=31536000, immutable','Access-Control-Allow-Origin':'*'}});
+    }
     if (!UPLOAD_ID.test(id) || !await room.hasAvatarUpload(id)) return deps.json({ok:false,error:'Avatar not found'},404);
     const obj=await bucket.get(uploadKey(storeId,id));
     if (!obj) return deps.json({ok:false,error:'Avatar not found'},404);
@@ -15,6 +23,7 @@ async function avatarFile(request,env,deps,url,room,storeId) {
     return new Response(obj.body,{headers:{'Content-Type':'model/gltf-binary','Cache-Control':'private, max-age=31536000, immutable','Access-Control-Allow-Origin':'*'}});
   }
   if (request.method!=='POST') return deps.json({ok:false,error:'Not found'},404);
+  if (url.searchParams.get('kind')==='gear') return gearUpload(request,deps,url,room,storeId,bucket);
   const size=Number(request.headers.get('Content-Length')||0);
   if (size>MAX_UPLOAD_BYTES) return deps.json({ok:false,error:'Avatar file is over 60 MB'},413);
   const bytes=new Uint8Array(await request.arrayBuffer());
@@ -29,6 +38,26 @@ async function avatarFile(request,env,deps,url,room,storeId) {
   } catch (e) {
     await bucket.delete(uploadKey(storeId,id)).catch(()=>{});
     return deps.json({ok:false,error:/^Avatar/.test(String(e?.message))?e.message:'Could not save the avatar'},400);
+  }
+}
+
+// A hat, glove or mic (.glb) from Avatar Studio: up to 20 MB, into the store's private folder, onto the props list.
+async function gearUpload(request,deps,url,room,storeId,bucket) {
+  const kind=String(url.searchParams.get('gear')||'');
+  if (!PROP_KINDS.includes(kind)) return deps.json({ok:false,error:'Say what it is: hat, glove or mic'},400);
+  if (Number(request.headers.get('Content-Length')||0)>MAX_GEAR_BYTES) return deps.json({ok:false,error:'Model file is over 20 MB'},413);
+  const bytes=new Uint8Array(await request.arrayBuffer());
+  if (bytes.length>MAX_GEAR_BYTES) return deps.json({ok:false,error:'Model file is over 20 MB'},413);
+  if (!looksLikeVrm(bytes)) return deps.json({ok:false,error:'That is not a .glb model'},400);
+  const id='gr-'+[...crypto.getRandomValues(new Uint8Array(8))].map(b=>b.toString(16).padStart(2,'0')).join('');
+  await bucket.put(gearKey(storeId,id),bytes,{httpMetadata:{contentType:'model/gltf-binary'}});
+  try {
+    const r=await room.addAvatarGear({id,name:String(url.searchParams.get('name')||'').slice(0,40),kind});
+    for (const old of r.dropped||[]) await bucket.delete(gearKey(storeId,old)).catch(()=>{});
+    return deps.json({ok:true,id,avatar:r.avatar});
+  } catch {
+    await bucket.delete(gearKey(storeId,id)).catch(()=>{});
+    return deps.json({ok:false,error:'Could not save the model'},400);
   }
 }
 

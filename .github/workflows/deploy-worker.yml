@@ -239,6 +239,7 @@ on:
       - scripts/live-studio-api.mjs
       - scripts/live-studio-room.mjs
       - scripts/avatar/avatar-room.mjs
+      - scripts/avatar/props-config.mjs
       - scripts/avatar/characters.mjs
       - scripts/ebay-combined-shipping.mjs
       - scripts/beasts.mjs

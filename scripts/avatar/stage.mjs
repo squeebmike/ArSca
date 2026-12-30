@@ -16,6 +16,8 @@ import { pickCharacter, uploadedVrmUrl } from './uploads.mjs';
 const characterById = id => pickCharacter(id, avatar.characters);
 const roster = () => (Array.isArray(avatar.characters) && avatar.characters.length ? avatar.characters : CHARACTERS);
 import { HeldItem, cleanHeld } from './held.mjs';
+import { PropView, PropSim, measureRig } from './props.mjs';
+import { cleanPropsWire, boxBooks } from './props-config.mjs';
 
 const $ = id => document.getElementById(id);
 const hash = new URLSearchParams(location.hash.slice(1));
@@ -34,7 +36,19 @@ const rimB = new THREE.DirectionalLight(0xff4fd8, 0.9); rimB.position.set(3, 2, 
 
 // ── the two slots ──
 const slots = [0, 1].map(i => ({ i, group: new THREE.Group(), charId: '', rig: null, rigs: {}, loading: {}, smooth: null, expr: new ExpressionSmoother(), latest: null, lastT: -1, move: null, tag: $('tag' + i) }));
-for (const s of slots) { scene.add(s.group); s.held = new HeldItem(scene); s.rootTarget = new THREE.Vector3(); }
+for (const s of slots) {
+  scene.add(s.group); s.held = new HeldItem(scene); s.rootTarget = new THREE.Vector3();
+  s.held.coverOf = i => (avatar.props?.books || [])[i]?.img || null;
+  // Hats, gloves, mics and books (props.mjs): drawn where that host's Avatar Studio says they are; until it says,
+  // where they start.
+  s.props = new PropView(s.group, { gearUrl: id => uploadedVrmUrl({ worker, store, token }, id) });
+  s.propStart = new PropSim(); s.propState = null; s.propAt = -Infinity;
+}
+function refreshProps(s) {
+  const m = s.rig?.propsM || null, cfg = avatar.props;
+  s.props.setup(cfg, s.i, avatar.gear, m);
+  if (m) s.propStart.configure(cfg?.on ? cfg.seats?.[s.i] : null, cfg?.on ? boxBooks(cfg, s.i) : [], m);
+}
 function rigFor(slot, id) {
   if (slot.rigs[id]) return Promise.resolve(slot.rigs[id]);
   if (slot.loading[id]) return slot.loading[id];
@@ -57,6 +71,7 @@ function wear(slot, id) {
     if (slot.charId !== id) return;
     if (slot.rig) slot.group.remove(slot.rig.root);
     slot.rig = r; slot.group.add(r.root);
+    r.propsM ||= measureRig(r); refreshProps(slot); slot.propAt = -Infinity;
     slot.smooth = new PoseSmoother({ rest: idlePose(r.rest) });
     frameShot();
   }).catch(e => note('Could not load ' + id + ': ' + e.message));
@@ -103,6 +118,7 @@ function applyAvatar(next) {
   slots.forEach((s, i) => wear(s, sel?.phase === 'pick' ? (roster()[sel.cursor[i]] || roster()[0]).id : avatar.seats[i].character));
   for (const [i, t] of slots.map(s => s.tag).entries()) if (t) { t.textContent = avatar.seats[i].name; t.style.setProperty('--c', (characterById(avatar.seats[i].character) || CHARACTERS[0]).color); }
   paintSelect(prevSel, sel);
+  for (const s of slots) refreshProps(s);
   frameShot();
 }
 function paintSelect(prev, sel) {
@@ -138,6 +154,12 @@ function onPose(seat, d) {
   const f = decodeFrame(d); if (f) slots[i].latest = { ...f, at: performance.now() };
 }
 // What a host is holding (held.mjs): a small picture and where it sits in their hands; null when they put it down.
+function onProps(seat, d) {
+  const i = avatar.seats.findIndex(x => x.seat === seat); if (i < 0) return;
+  const c = cleanPropsWire(d); if (!c) return;
+  if (c.t && c.t === slots[i].propT) return; // the same update by both routes
+  slots[i].propT = c.t; slots[i].propState = c.p; slots[i].propNext = c.n; slots[i].propAt = performance.now();
+}
 function onHeld(seat, d) {
   const i = avatar.seats.findIndex(x => x.seat === seat); if (i < 0) return;
   slots[i].held.set(cleanHeld(d), performance.now());
@@ -156,6 +178,7 @@ function connect() {
     else if (m.type === 'avatar-move') onMove(m);
     else if (m.type === 'pose') onPose(m.seat, m.d);
     else if (m.type === 'held') onHeld(m.seat, m.d);
+    else if (m.type === 'props') onProps(m.seat, m.d);
   };
   socket.onclose = ev => { linked = false; if (ev.code === 1008) { note('Avatar link expired or revoked -- make a new one in the dashboard'); return; } setTimeout(connect, Math.min(30000, 1000 * 2 ** Math.min(retry++, 5))); };
 }
@@ -165,6 +188,7 @@ if (local) local.onmessage = ev => {
   const m = ev.data || {};
   if (m.type === 'pose') onPose(m.seat, m.d);
   if (m.type === 'held') onHeld(m.seat, m.d);
+  if (m.type === 'props') onProps(m.seat, m.d);
   // Gestures go through the room when it's connected (it holds the arm switch); with no room, the same rule here.
   if (m.type === 'gesture' && !linked) { const i = avatar.seats.findIndex(x => x.seat === m.seat), move = gestureMove(avatar, m.name, localGestureAt[m.seat], Date.now()); if (i >= 0 && move) { localGestureAt[m.seat] = Date.now(); onMove({ slot: i, move }); } }
 };
@@ -209,8 +233,12 @@ function render(now) {
     // Whole body: lean is in the bones; sliding over / standing up moves the character in its spot.
     s.rig.root.position.lerp(s.rootTarget.set(r?.root?.x || 0, r?.root?.y || 0, r?.root?.z || 0), 0.2);
     s.held.update(s.rig, now, !liveSelect());
+    // A seat that has gone quiet for a few seconds: everything shows where it starts.
+    const propsFresh = now - s.propAt < 3000;
+    const pw = propsFresh ? { p: s.propState, n: s.propNext } : s.propStart.wire();
+    s.props.draw(liveSelect() ? null : s.rig, pw.p, true, pw.n);
   }
-  for (const s of slots) if (!s.rig || !s.group.visible) s.held.update(null, now, false);
+  for (const s of slots) if (!s.rig || !s.group.visible) { s.held.update(null, now, false); s.props.draw(null, null); }
   renderer.render(scene, camera);
   // Name plates under each avatar.
   for (const s of slots) {

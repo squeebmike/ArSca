@@ -2,7 +2,7 @@
 //   createMannequin() -- a built-in jointed test figure (shoulders, arms, wrists, every finger joint, eyelids, mouth),
 //                        made here from simple shapes; for testing tracking before the real characters exist.
 //   loadVrm(url)      -- a real rigged character (VRM 0.x or 1.0, e.g. exported from VRoid Studio or Blender).
-// Interface: { root, kind, rest: { dirs }, setPose(bones), setExpressions(expr), update(dt), headWorldPosition() }.
+// Interface: { root, kind, rest: { dirs }, setPose(bones), setExpressions(expr), update(dt), headWorldPosition(), bonePosition(), boneNode() }.
 // `rest.dirs` and setPose's rotations are in avatar space (see solve.mjs).
 import * as THREE from '../../assets/vendor/three-0.160.0.module.min.js';
 
@@ -106,6 +106,7 @@ export function createMannequin({ skin = 0x9ad7ff, suit = 0x6b2bd9, accent = 0x1
     update() {},
     headWorldPosition(v = V()) { return nodes.head.getWorldPosition(v); },
     bonePosition(name, v = V()) { return nodes[name] ? nodes[name].getWorldPosition(v) : null; },
+    boneNode(name) { return nodes[name] || null; },
   };
 }
 
@@ -148,5 +149,6 @@ export async function loadVrm(url, { onProgress } = {}) {
     update(dt) { vrm.update(dt); },
     headWorldPosition(v = V()) { return (vrm.humanoid.getRawBoneNode('head') || vrm.scene).getWorldPosition(v); },
     bonePosition(name, v = V()) { const n = vrm.humanoid.getRawBoneNode(name); return n ? n.getWorldPosition(v) : null; },
+    boneNode(name) { return vrm.humanoid.getRawBoneNode(name) || null; },
   };
 }
