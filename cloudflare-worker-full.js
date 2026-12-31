@@ -1,6 +1,6 @@
 import { referenceLookups } from './scripts/sports-reference-images.mjs';
 import { shippingWeightProposal } from './scripts/item-shipping-weights.mjs';
-import { shippingAndReturnsBody, artGalleryBody, excludeUtilityPages, isCommissionBlank } from './scripts/storefront-help.mjs';
+import { shippingAndReturnsBody, artGalleryBody, excludeUtilityPages, isCommissionBlank, commissionBlanks, artPrints } from './scripts/storefront-help.mjs';
 import { matchesPeachMomoko } from './scripts/shopping-discovery.mjs';
 import { customerProductType, customerTypeMatches, productTrustHtml, shippingSummaryHtml } from './scripts/storefront-presentation.mjs';
 import { comicDisplayName } from './scripts/comic-display-name.mjs';
@@ -9763,6 +9763,23 @@ async function routeRequest(request, env, ctx) {
     if (['GET','HEAD'].includes(request.method) && url.pathname === '/art-quote') {
       const response = mtgHtmlResponse(mtgPageShell({ title:'Your art quote | The Mana Pocket', description:'Review your Shawn Warner art quote and pay securely.', canonicalPath:'/art-quote', bodyHtml:artQuotePageBody(ITEM_DETAIL_STORE_ID) }));
       response.headers.set('X-Robots-Tag', 'noindex, nofollow'); response.headers.set('Cache-Control', 'no-store'); response.headers.set('Referrer-Policy', 'no-referrer');
+      return response;
+    }
+    // The home page's Shawn Warner Art card (wo-scripts homepage-redesign.js): prints for sale (the Dougvana poster)
+    // and the blanks in hand for commission requests. Cached 5 minutes.
+    if (url.pathname === '/public/storefront/art-showcase' && request.method === 'GET') {
+      const key = new Request('https://cache.local/public/storefront/art-showcase/v1');
+      const cached = await caches.default.match(key);
+      if (cached) { const r = new Response(cached.body, cached); Object.entries(CORS).forEach(([k, v]) => r.headers.set(k, v)); return r; }
+      const inventory = await optionalCatalogInventory(signal => fetchAllListableStorefrontItemsCached(env, ctx, signal));
+      const studio = (await supabaseAdminFetch(env, `inventory_items?store_id=eq.${encodeURIComponent(ITEM_DETAIL_STORE_ID)}&data->>name=ilike.*blank*&select=id,status,data&limit=200`)).data || [];
+      const site = 'https://www.themanapocket.com';
+      const prints = artPrints(Array.isArray(inventory) ? inventory.filter(isStorefrontItemAvailable) : []).slice(0, 6)
+        .map(i => ({ name:i.name, image:i.image || '', price:i.price || 0, url:i.linkUrl || site + '/item/' + encodeURIComponent(i.id) + '/' + itemDetailSlug(i) }));
+      const blanks = commissionBlanks(studio.map(row => shapeStorefrontItem(row))).slice(0, 12)
+        .map(i => ({ name:i.name, image:i.image || '', url:site + '/shawnwarnerart#mp-art-request' }));
+      const response = json({ ok:true, prints, blanks, galleryUrl:site + '/shawnwarnerart' }, 200, { 'Cache-Control':'public, max-age=300' });
+      ctx.waitUntil(caches.default.put(key, response.clone()));
       return response;
     }
     if (request.method === 'GET' && ['/shipping-and-returns','/shawnwarnerart'].includes(url.pathname)) {
