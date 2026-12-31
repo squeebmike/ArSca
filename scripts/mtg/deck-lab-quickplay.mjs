@@ -3,6 +3,7 @@
 // Everything still runs through the normal load/start/room code, so every game is rules-checked.
 // The detailed setup (paste a list, other formats, deck builder) stays available under "Use your own decklist".
 import {houseDecks} from './deck-lab-house-decks.mjs';
+import {hubHtml,hubLadderHtml} from './deck-lab-hub.mjs';
 
 
 export const quickPlayStyles=`
@@ -41,14 +42,15 @@ export const quickPlayStyles=`
 const levels=[['learner','Beginner','Simple, honest plays. Good for learning a deck.'],['regular','Medium','Trades creatures and uses removal.'],['practiced','Hard','Protects its threats and attacks smart.'],['elite','Elite','Thinks ahead in simulated games. Never sees your hand.']];
 export const quickPlayHtml=`<section id="dl-quick" class="dl-quick" aria-label="Play a game">
 <div id="dl-q-guest" class="dl-q-guest" hidden><strong>You’re invited to a game.</strong> Pick your deck below, then press Join game.</div>
-<div class="dl-q-step"><h2>1 · Format</h2><div class="dl-seg" role="group" aria-label="Format"><button type="button" data-qformat="standard" aria-pressed="true">Standard · 60 cards</button><button type="button" data-qformat="commander" aria-pressed="false">Commander · 100 cards</button></div></div>
-<div class="dl-q-step"><h2>2 · Your deck <small class="dl-note">swipe for more</small></h2><div id="dl-q-decks" class="dl-q-grid"></div></div>
-<div class="dl-q-step" id="dl-q-opp-step"><h2>3 · Opponent</h2><div class="dl-q-grid dl-q-opp">${levels.map(([v,name,about])=>`<button type="button" class="dl-q-tile" data-qopp="${v}" aria-pressed="${v==='regular'}"><strong>${name}</strong><small>${about}</small></button>`).join('')}<button type="button" class="dl-q-tile" data-qopp="friend" aria-pressed="false"><strong>A friend online</strong><small>Get a link to text them. Each of you plays from your own phone.</small></button></div>
+${hubHtml}
+<div class="dl-q-step"><div id="dl-q-decks" class="dl-q-grid"></div></div>
+<div class="dl-q-step" id="dl-q-opp-step"><h2>Opponent</h2><div class="dl-q-grid dl-q-opp">${levels.map(([v,name,about])=>`<button type="button" class="dl-q-tile" data-qopp="${v}" aria-pressed="${v==='regular'}"><strong>${name}</strong><small>${about}</small></button>`).join('')}<button type="button" class="dl-q-tile" data-qopp="friend" aria-pressed="false"><strong>A friend online</strong><small>Get a link to text them. Each of you plays from your own phone.</small></button></div>
 <div class="dl-q-row" id="dl-q-botdeck"><label>Their deck <select id="dl-q-oppdeck"></select></label></div>
 <div class="dl-q-row" id="dl-q-pod" hidden><label>Players <select id="dl-q-players"><option value="2">2 players</option><option value="3">3 players</option><option value="4">4 players</option><option value="5">5 players</option><option value="6">6 players</option><option value="8">8 players</option></select></label></div></div>
 <button type="button" id="dl-q-play" class="dl-q-play">Play</button>
 <p id="dl-q-status" class="dl-status" role="status" aria-live="polite"></p>
 <div id="dl-q-invite" class="dl-q-invite" hidden><strong>Send this link to your friend.</strong> The game starts as soon as they pick their deck. Keep this page open.<textarea id="dl-q-link" readonly></textarea><div class="dl-q-row"><button type="button" id="dl-q-share" class="primary">Share link</button><button type="button" id="dl-q-copy">Copy link</button></div></div>
+${hubLadderHtml}
 <p class="dl-note">Every game follows the rules: mana, turns, priority and the stack, like Arena.</p>
 </section>`;
 
