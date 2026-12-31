@@ -53,3 +53,23 @@ console.log('Art page remarque requests passed');
  assert.match(w, /if \(item && isCommissionBlank\(item\)\) return Response\.redirect\('https:\/\/www\.themanapocket\.com\/shawnwarnerart#mp-art-request', 302\)/);
  console.log('Blanks are commission-only: passed');
 }
+
+// Only blanks in hand (store, 2026-12-30: "I don't want pre order blanks available. Only what I have and whats marked as
+// in stock"); prints (the Dougvana poster) come before the blanks; the home page reads both from art-showcase.
+{
+ const { commissionBlanks, artGalleryBody: body } = await import('../scripts/storefront-help.mjs');
+ const items = [
+  { id:'a', name:'AVENGERS #1 BLANK COVER VARIANT A', quantity:3, inventoryStatus:'in_stock' },
+  { id:'b', name:'Sabrina #1 Cvr D Blank Sketch', quantity:10, inventoryStatus:'presale' },
+  { id:'c', name:'Hello Halloween #2 E Blank Sketch Variant - PRESALE', quantity:4, inventoryStatus:'in_stock' },
+  { id:'d', name:'PRINCESS MURDERS #1 Cvr E Blank Sketch', quantity:1, inventoryStatus:'hold' },
+  { id:'e', name:'GI JOE #31 Cvr G Blank Sketch', quantity:0, inventoryStatus:'in_stock' },
+ ];
+ assert.deepEqual(commissionBlanks(items).map(i => i.id), ['a']);
+ const html = body([{ id:'p', name:'Dougvana Poster /100', category:'Poster', price:40 }], String, () => '/x', items);
+ assert.ok(html.indexOf('Dougvana Poster') < html.indexOf('Available blanks for commissions'), 'prints show before the blanks');
+ assert.ok(!html.includes('Sabrina #1') && !html.includes('Hello Halloween'), 'no presale blanks');
+ const w = fs.readFileSync(new URL('../cloudflare-worker-full.js', import.meta.url), 'utf8');
+ assert.match(w, /url\.pathname === '\/public\/storefront\/art-showcase'[\s\S]{0,1600}commissionBlanks\(studio\.map/);
+ console.log('In-stock blanks only, prints first, home showcase: passed');
+}
