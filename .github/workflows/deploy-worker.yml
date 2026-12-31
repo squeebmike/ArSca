@@ -13,6 +13,7 @@ on:
       - scripts/catalog-edge-cache.mjs
       - scripts/mtg/deck-lab-match.mjs
       - scripts/mtg/deck-lab-page.mjs
+      - scripts/mtg/deck-lab-hub.mjs
       - scripts/mtg/deck-lab-battlefield.mjs
       - scripts/mtg/deck-lab-formats.mjs
       - scripts/mtg/deck-lab-house-decks.mjs

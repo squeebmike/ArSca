@@ -18,7 +18,7 @@ export const tabsClient = String.raw`
 ;(function(){
  const root=$('deck-lab');if(!root||$('dl-tabs'))return;
  const tabs=[
-  {id:'play',label:'▶ Play',hint:'Pick a format, a deck and an opponent, then press Play.',parts:['dl-quick']},
+  {id:'play',label:'▶ Play',hint:'Pick a deck, then start Solo, play a friend, or take on the Climb.',parts:['dl-quick']},
   {id:'learn',label:'Learn',hint:'New to Magic? Try one turn, watch a rules question play out, or open a guide.',parts:['dl-demo','.dl-rp-promo','nav.dl-actions']},
   {id:'sets',label:'Set helper',hint:'Open sealed packs from a set, see its best decks, or paste the cards you opened.',parts:['dl-draft']},
   {id:'decks',label:'My decks',hint:'Paste your own list, build a deck, pick any format, test it against other decks.',parts:['dl-advanced']},
