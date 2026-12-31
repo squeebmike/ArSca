@@ -73,3 +73,17 @@ console.log('Art page remarque requests passed');
  assert.match(w, /url\.pathname === '\/public\/storefront\/art-showcase'[\s\S]{0,1600}commissionBlanks\(studio\.map/);
  console.log('In-stock blanks only, prints first, home showcase: passed');
 }
+
+// Every blank on the art page has its own "Request a quote" button that opens a quick form with that blank filled in
+// (store, 2026-12-31: "I need a button under there that's going to let them literally fill out a quick thing").
+{
+ const { artGalleryBody: body } = await import('../scripts/storefront-help.mjs');
+ const html = body([], String, () => '/x', [{ id:'11111111-1111-1111-1111-111111111111', name:'AVENGERS #1 BLANK COVER VARIANT A', quantity:3, inventoryStatus:'in_stock' }]);
+ assert.match(html, /data-quote-blank="11111111-1111-1111-1111-111111111111"[^>]*>Request a quote on this blank</);
+ assert.match(html, /<dialog class="mp-art-quote-dlg" id="mp-art-quote"/);
+ for (const f of ['name="name"', 'name="email"', 'name="minimum"', 'name="maximum"', 'name="message"', 'name="delivery"']) assert.ok(html.slice(html.indexOf('id="mp-art-quote"')).includes(f), f);
+ const js = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'));
+ new Function(js);
+ assert.match(js, /itemId:qItem/);
+ console.log('Blank quote button and pop-up: passed');
+}
