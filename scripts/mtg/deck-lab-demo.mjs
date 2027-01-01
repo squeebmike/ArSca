@@ -5,15 +5,15 @@ const img=n=>'https://api.scryfall.com/cards/named?exact='+encodeURIComponent(n)
 export const demoCards={shock:{name:'Shock',img:img('Shock'),text:'Shock deals 2 damage to any target.'},giant:{name:'Hill Giant',img:img('Hill Giant'),text:'3/3 creature'},bears:{name:'Grizzly Bears',img:img('Grizzly Bears'),text:'2/2 creature'}};
 
 export const demoStyles=String.raw`
-.dl-demo{margin:18px 0;padding:16px;border:1px solid #33454f;border-radius:16px;background:linear-gradient(180deg,#152430,#101d26)}
-.dl-demo h2{margin:0 0 4px}.dl-demo-goal{margin:0 0 12px;color:#c9d6da}
+.dl-demo{margin:18px 0;padding:16px;border:1px solid var(--wo-border,#33454f);border-radius:16px;background:linear-gradient(180deg,#152430,#101d26)}
+.dl-demo h2{margin:0 0 4px}.dl-demo-goal{margin:0 0 12px;color:var(--wo-text-sub,#c9d6da)}
 .dl-demo-table{display:grid;gap:10px}
 .dl-demo-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px;border-radius:12px;background:#0c171f;border:1px solid #23343e}
 .dl-demo-row .who{min-width:92px;font-weight:750}.dl-demo-row .life{font-size:22px;font-weight:800;color:var(--dl-gold,#efc379)}
 .dl-demo-card{position:relative;width:92px;border:0;padding:0;background:none;border-radius:8px;transition:transform .25s,opacity .4s,filter .4s}
-.dl-demo-card img{display:block;width:92px;height:128px;object-fit:cover;border-radius:7px;background:#20323e}
-.dl-demo-card small{display:block;text-align:center;font-size:11px;margin-top:3px;color:#c9d6da}
-.dl-demo-card.pick{outline:3px solid #efc379;outline-offset:2px;cursor:pointer}.dl-demo-card.gone{opacity:.15;filter:grayscale(1)}
+.dl-demo-card img{display:block;width:92px;height:128px;object-fit:cover;border-radius:7px;background:var(--wo-surface-alt,#20323e)}
+.dl-demo-card small{display:block;text-align:center;font-size:11px;margin-top:3px;color:var(--wo-text-sub,#c9d6da)}
+.dl-demo-card.pick{outline:3px solid var(--wo-button,#efc379);outline-offset:2px;cursor:pointer}.dl-demo-card.gone{opacity:.15;filter:grayscale(1)}
 .dl-demo-card.swing{transform:translateY(-14px) rotate(-3deg)}
 .dl-demo-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.dl-demo-btns button{min-height:44px}
 .dl-demo-say{min-height:48px;margin:10px 0 0;font-weight:650}

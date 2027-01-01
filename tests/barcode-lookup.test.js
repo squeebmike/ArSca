@@ -33,7 +33,7 @@ assert.match(dashboard,/BarcodeDetector/);
 assert.match(dashboard,/COVER SUPPLEMENT READ/,'the scanner should show when the comic cover supplement was captured');
 assert.match(dashboard,/BROWSE ALL COVERS/,'comic barcode results must offer cover confirmation');
 assert.match(dashboard,/arsca_barcode_links_v1/);
-assert.match(dashboard,/<meta name="version" content="2026\./);
+assert.match(dashboard,/<meta name="version" content="20[0-9][0-9]\./);
 assert.match(dashboard,/TCGPLAYER[^<]*LINK/);
 assert.match(dashboard,/parseTcgplayerProductInput/);
 assert.match(dashboard,/parsePriceChartingProductInput/);

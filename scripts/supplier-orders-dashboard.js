@@ -2,8 +2,8 @@
 // start buying those things, I need to make sure I can fulfill them."
 // - Needs ordering: sold BCW dropship lines and paid Penguin backlist lines not yet ordered (Worker /supplier/*).
 // - Warnings: BCW scan / backlist file too old, so those items are request-only on the site.
-// - Past-due presales: comic presales two weeks past their date that were never received -- Got it / Didn't come /
-//   Still coming.
+// - Past-due presales (Got it / Didn't come / Still coming): taken off the Orders tab 2027-01-01 -- the store only
+//   wants website orders there; Whatnot and eBay orders are checked on those sites.
 (function(){
   'use strict';
   var esc = function(v){ return typeof escHtml === 'function' ? escHtml(v) : String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
@@ -94,8 +94,9 @@
       '<button class="hbtn" onclick="supplierOrdersCopy()">COPY ORDER LIST</button>' +
       '<button class="hbtn" onclick="supplierOrdersToggle()">' + (state.showOrdered ? 'HIDE ORDERED' : 'SHOW ORDERED TOO') + '</button>' +
       '<button class="hbtn" onclick="renderSupplierOrders()">REFRESH</button></div>' +
-      '<div style="display:grid;gap:6px">' + (shown.length ? shown.map(lineHtml).join('') : '<div style="font:10px var(--font-mono);color:var(--g)">Nothing to order right now.</div>') + '</div>' +
-      '<div class="ph" style="margin-top:14px">PAST-DUE PRESALES</div>' + presaleHtml(pastDuePresales());
+      '<div style="display:grid;gap:6px">' + (shown.length ? shown.map(lineHtml).join('') : '<div style="font:10px var(--font-mono);color:var(--g)">Nothing to order right now.</div>') + '</div>';
+    // Store, 2027-01-01: "I only want website orders there. I check whatnot ebay for those orders." The past-due
+    // presale list (Got it / Didn't come / Still coming) is no longer shown on the Orders tab.
   }
 
   window.renderSupplierOrders = load;

@@ -43,11 +43,11 @@ const Batch=(()=>{
 
 export const batchStyles=String.raw`
 .dl-batch{margin-top:16px}.dl-batch .dl-batch-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.dl-batch-meter{position:relative;height:18px;border-radius:9px;background:#101d26;border:1px solid #627681;overflow:hidden;margin:12px 0 6px}
-.dl-batch-meter span{position:absolute;top:0;bottom:0}.dl-batch-meter .rng{background:rgba(239,195,121,.35)}.dl-batch-meter .pt{width:3px;background:#efc379}
-.dl-batch-meter .half{left:50%;width:1px;background:#9fb0b8}
+.dl-batch-meter{position:relative;height:18px;border-radius:9px;background:var(--wo-surface,#101d26);border:1px solid var(--wo-border-strong,#627681);overflow:hidden;margin:12px 0 6px}
+.dl-batch-meter span{position:absolute;top:0;bottom:0}.dl-batch-meter .rng{background:rgba(239,195,121,.35)}.dl-batch-meter .pt{width:3px;background:var(--wo-button,#efc379)}
+.dl-batch-meter .half{left:50%;width:1px;background:var(--wo-text-sub,#9fb0b8)}
 .dl-batch-big{font-size:28px;font-weight:800;margin:6px 0 0}.dl-batch-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0;padding:0;list-style:none}
-.dl-batch-facts li{background:#101d26;border:1px solid #33454f;border-radius:10px;padding:8px 10px}.dl-batch-facts b{display:block;font-size:18px}
+.dl-batch-facts li{background:var(--wo-surface,#101d26);border:1px solid var(--wo-border,#33454f);border-radius:10px;padding:8px 10px}.dl-batch-facts b{display:block;font-size:18px}
 `;
 
 export const batchHtml=`<section id="dl-batch" class="dl-panel dl-batch" aria-labelledby="dl-batch-title"><h2 id="dl-batch-title">Test vs AI</h2><p class="dl-note">The bots play your deck against the opponent deck many times. Each deck plays half the games in each seat. You get a win rate and the range it most likely sits in.</p><div class="dl-batch-bar"><label style="margin:0">Games <select id="dl-batch-n"><option value="20">20 · quick</option><option value="50" selected>50</option><option value="100">100 · most exact</option></select></label><button id="dl-batch-run" class="primary">Run test games</button><button id="dl-batch-stop" hidden>Stop</button></div><div id="dl-batch-out" aria-live="polite"></div></section>`;
