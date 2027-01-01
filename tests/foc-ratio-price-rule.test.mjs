@@ -28,6 +28,10 @@ console.log('FOC ratio price rule: passed');
   assert.match(googleShoppingFeed([], { preorders:[p] }), /<g:id>foc-abc<\/g:id>/);
   const w = fs.readFileSync(new URL('../cloudflare-worker-full.js', import.meta.url), 'utf8');
   assert.match(w, /googleShoppingFeed\(feedItems, \{ itemSlug: itemDetailSlug, isAvailable: isStorefrontItemAvailable, preorders \}\)/);
-  assert.match(src, /export async function ratioPreorderFeedItems\(env, deps\)/);
+  assert.match(src, /export async function ratioPreorderFeedItems\(env, deps, now = new Date\(\)\)/);
+  // After FOC only cart-scan copies nobody has bought yet, counted the same way as the wall.
+  assert.match(src, /secured_quantity=gt\.0&on_sale_date=gt\.\$\{today\}/);
+  assert.match(src, /afterFocAvailability\(db, cycle\.store_id, cycle, cycleSkus \|\| \[\], \{ now, includePending:true \}\)/);
+  assert.match(src, /candidates\.filter\(row => Number\(left\.get\(row\.id\) \|\| 0\) > 0\)/);
   console.log('Ratio preorders in the Google feed: passed');
 }

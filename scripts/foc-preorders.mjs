@@ -973,24 +973,38 @@ async function preorderDetailPage(env, deps, skuId, providedSlug) {
 }
 
 // Google Merchant feed rows for ratio covers a customer can preorder right now (store, 2027-01-01: "make sure they
-// show as Google merchant items for sale"): open week, before the cutoff, priced above cover, and not past the copies
-// the store secured. Each links to the cover's own /preorder page.
-export async function ratioPreorderFeedItems(env, deps) {
+// show as Google merchant items for sale"), priced above cover:
+// - open week before the cutoff: not past the copies the store secured, if it set any;
+// - after FOC ("If we secured them and they are still available for sale. They should pop up"): only covers on the
+//   uploaded cart with copies nobody has bought yet (website, eBay, checkouts in progress), same count as the wall.
+// Each links to the cover's own /preorder page.
+export async function ratioPreorderFeedItems(env, deps, now = new Date()) {
   const db = preorderSeoDb(env, deps);
   const store = encodeURIComponent(deps.publicStoreId);
-  const { data:cycles } = await db(`foc_cycles?store_id=eq.${store}&status=eq.open&customer_cutoff_at=gt.${encodeURIComponent(new Date().toISOString())}&select=id&limit=200`);
-  const cycleIds = (cycles || []).map(c => c.id);
-  if (!cycleIds.length) return [];
-  const rows = [];
-  for (let i = 0; i < cycleIds.length; i += 50) {
-    const { data } = await db(`comic_skus?cycle_id=${inFilter(cycleIds.slice(i, i + 50))}&store_id=eq.${store}&customer_enabled=eq.true&is_incentive=eq.true&customer_price_cents=gt.0&select=id,cycle_id,family_id,title,variant_label,cover_image_url,publisher,description,on_sale_date,msrp_cents,customer_price_cents,secured_quantity,is_incentive,flags&limit=5000`);
-    rows.push(...(data || []).filter(row => preorderPriceCents(row) > 0));
+  const since = new Date(new Date(now).getTime() - 120 * 86400000).toISOString().slice(0, 10);
+  const { data:cycles } = await db(`foc_cycles?store_id=eq.${store}&status=in.(open,closed)&foc_date=gte.${since}&select=id,store_id,status,customer_cutoff_at,foc_date&limit=300`);
+  const openCycles = (cycles || []).filter(c => cycleOpen(c, now));
+  const afterCycles = (cycles || []).filter(c => afterFocCycle(c, now));
+  const live = [];
+  const SKU_SELECT = 'id,cycle_id,family_id,title,variant_label,cover_image_url,publisher,description,on_sale_date,msrp_cents,customer_price_cents,secured_quantity,is_incentive,customer_enabled,flags';
+  const openIds = openCycles.map(c => c.id);
+  for (let i = 0; i < openIds.length; i += 50) {
+    const { data } = await db(`comic_skus?cycle_id=${inFilter(openIds.slice(i, i + 50))}&store_id=eq.${store}&customer_enabled=eq.true&is_incentive=eq.true&customer_price_cents=gt.0&select=${SKU_SELECT}&limit=5000`);
+    const rows = (data || []).filter(row => preorderPriceCents(row) > 0);
+    const orderedByCycle = new Map();
+    for (const cycleId of new Set(rows.filter(row => Number(row.secured_quantity || 0) > 0).map(row => row.cycle_id))) orderedByCycle.set(cycleId, await orderedQtyBySku(db, cycleId));
+    live.push(...rows.filter(row => !(Number(row.secured_quantity || 0) > 0) || Number(row.secured_quantity) > (orderedByCycle.get(row.cycle_id)?.get(row.id) || 0)));
   }
-  if (!rows.length) return [];
-  const capped = rows.filter(row => Number(row.secured_quantity || 0) > 0);
-  const orderedByCycle = new Map();
-  for (const cycleId of new Set(capped.map(row => row.cycle_id))) orderedByCycle.set(cycleId, await orderedQtyBySku(db, cycleId));
-  const live = rows.filter(row => !(Number(row.secured_quantity || 0) > 0) || Number(row.secured_quantity) > (orderedByCycle.get(row.cycle_id)?.get(row.id) || 0));
+  const today = pacificDay(now);
+  for (const cycle of afterCycles) {
+    const { data:priced } = await db(`comic_skus?cycle_id=eq.${encodeURIComponent(cycle.id)}&store_id=eq.${store}&customer_enabled=eq.true&is_incentive=eq.true&secured_quantity=gt.0&on_sale_date=gt.${today}&customer_price_cents=gt.0&select=${SKU_SELECT}&limit=2000`);
+    const candidates = (priced || []).filter(row => preorderPriceCents(row) > 0);
+    if (!candidates.length) continue;
+    const { data:cycleSkus } = await db(`comic_skus?cycle_id=eq.${encodeURIComponent(cycle.id)}&select=id,is_incentive,secured_quantity,on_sale_date,customer_enabled&limit=5000`);
+    const left = await afterFocAvailability(db, cycle.store_id, cycle, cycleSkus || [], { now, includePending:true });
+    live.push(...candidates.filter(row => Number(left.get(row.id) || 0) > 0));
+  }
+  if (!live.length) return [];
   const familyIds = [...new Set(live.map(row => row.family_id).filter(Boolean))];
   const familyById = {};
   for (let start = 0; start < familyIds.length; start += 100) {
