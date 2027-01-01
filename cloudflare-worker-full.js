@@ -1,6 +1,6 @@
 import { referenceLookups } from './scripts/sports-reference-images.mjs';
 import { shippingWeightProposal } from './scripts/item-shipping-weights.mjs';
-import { shippingAndReturnsBody, artGalleryBody, excludeUtilityPages, isCommissionBlank, commissionBlanks, artPrints, presaleComics, presaleComicsBody } from './scripts/storefront-help.mjs';
+import { shippingAndReturnsBody, artGalleryBody, excludeUtilityPages, isCommissionBlank, commissionBlanks, artPrints, presaleComics } from './scripts/storefront-help.mjs';
 import { matchesPeachMomoko } from './scripts/shopping-discovery.mjs';
 import { customerProductType, customerTypeMatches, productTrustHtml, shippingSummaryHtml } from './scripts/storefront-presentation.mjs';
 import { comicDisplayName } from './scripts/comic-display-name.mjs';
@@ -9787,25 +9787,24 @@ async function routeRequest(request, env, ctx) {
       ctx.waitUntil(caches.default.put(key, response.clone()));
       return response;
     }
-    // Presale ratio covers for sale ahead of release: the home page's "Presale & ratio" row (feed) and the page it
-    // links to (store, 2027-01-01: "pre sale ratio should have its own section on home page to scroll through").
-    if (request.method === 'GET' && (url.pathname === '/public/storefront/presale-showcase' || url.pathname === '/comics/presale' || url.pathname === '/comics/presale/')) {
+    // Presale ratio covers for sale ahead of release: the feed behind the home page's "Presale & ratio" row and the
+    // section at the top of /preorders. There is no separate page (store, 2027-01-01: "No new page is needed"), so the
+    // old /comics/presale link goes to that section.
+    if (request.method === 'GET' && (url.pathname === '/comics/presale' || url.pathname === '/comics/presale/')) {
+      return new Response(null, { status:301, headers:{ Location:'https://www.themanapocket.com/preorders#presale-ratio-covers', 'Cache-Control':'public, max-age=3600' } });
+    }
+    if (request.method === 'GET' && url.pathname === '/public/storefront/presale-showcase') {
       const site = 'https://www.themanapocket.com';
       const itemUrlFor = i => i.linkUrl || site + '/item/' + encodeURIComponent(i.id) + '/' + itemDetailSlug(i);
-      if (url.pathname === '/public/storefront/presale-showcase') {
-        const key = new Request('https://cache.local/public/storefront/presale-showcase/v1');
-        const cached = await caches.default.match(key);
-        if (cached) { const r = new Response(cached.body, cached); Object.entries(CORS).forEach(([k, v]) => r.headers.set(k, v)); return r; }
-        const inventory = await optionalCatalogInventory(signal => fetchAllListableStorefrontItemsCached(env, ctx, signal));
-        const items = presaleComics(Array.isArray(inventory) ? inventory.filter(isStorefrontItemAvailable) : []).slice(0, 16)
-          .map(i => ({ id:i.id, name:i.name, image:i.image || '', price:i.price || 0, onSaleDate:i.onSaleDate || '', url:itemUrlFor(i) }));
-        const response = json({ ok:true, items, allUrl:site + '/comics/presale' }, 200, { 'Cache-Control':'public, max-age=300' });
-        ctx.waitUntil(caches.default.put(key, response.clone()));
-        return response;
-      }
+      const key = new Request('https://cache.local/public/storefront/presale-showcase/v2');
+      const cached = await caches.default.match(key);
+      if (cached) { const r = new Response(cached.body, cached); Object.entries(CORS).forEach(([k, v]) => r.headers.set(k, v)); return r; }
       const inventory = await optionalCatalogInventory(signal => fetchAllListableStorefrontItemsCached(env, ctx, signal));
-      if (!Array.isArray(inventory)) return itemTemporarilyUnavailablePage(url.pathname);
-      return mtgHtmlResponse(mtgPageShell({ title:'Presale Comics & Ratio Covers | The Mana Pocket', description:'Presale ratio variant covers you can order now. Ships or ready for pickup when the book arrives.', canonicalPath:'/comics/presale', bodyHtml:presaleComicsBody(inventory.filter(isStorefrontItemAvailable), mtgEscapeHtml, i => itemUrlFor(i).replace(site, '')) }));
+      const items = presaleComics(Array.isArray(inventory) ? inventory.filter(isStorefrontItemAvailable) : []).slice(0, 24)
+        .map(i => ({ id:i.id, name:i.name, image:i.image || '', price:i.price || 0, onSaleDate:i.onSaleDate || '', url:itemUrlFor(i) }));
+      const response = json({ ok:true, items, allUrl:site + '/preorders#presale-ratio-covers' }, 200, { 'Cache-Control':'public, max-age=300' });
+      ctx.waitUntil(caches.default.put(key, response.clone()));
+      return response;
     }
     if (request.method === 'GET' && ['/shipping-and-returns','/shawnwarnerart'].includes(url.pathname)) {
       if(url.pathname==='/shipping-and-returns')return mtgHtmlResponse(mtgPageShell({title:'Shipping, Pickup & Returns | The Mana Pocket',description:'U.S. shipping, local pickup, comic preorders, supplier deliveries and return information from The Mana Pocket.',canonicalPath:url.pathname,bodyHtml:shippingAndReturnsBody()}));
