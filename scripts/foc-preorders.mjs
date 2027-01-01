@@ -962,6 +962,7 @@ async function preorderDetailPage(env, deps, skuId, providedSlug) {
       (requestInfo ? `<a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(requestInfo.email)}">Email us about this cover</a><a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(requestInfo.text)}">Text us about this cover</a>` : '') +
       `<button id="mp-share-btn" style="padding:12px 20px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:transparent;color:inherit;cursor:pointer;font:inherit" data-title="${deps.mtgEscapeHtml(name)}" data-text="${deps.mtgEscapeHtml(description)}">Share</button>` +
       `</div>` +
+      (ebayAlt ? `<p class="mp-meta" style="margin-top:8px">No longer available here. We may earn a small commission if you buy through the eBay link.</p>` : '') +
       `</div></div>` +
       storePolicyHtml() +
       renderBookAlertForm([alertBookTitle(name)],deps.publicStoreId,deps.mtgEscapeHtml) +

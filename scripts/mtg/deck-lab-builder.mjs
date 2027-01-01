@@ -453,7 +453,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||
   if(!need.length){status(deck.rows.length?'We have every card in this deck. Use Add all to cart below.':'Add some cards first.');return;}
   const target='https://www.tcgplayer.com/massentry?productline=Magic&c='+need.slice(0,250).map(x=>Math.min(250,x.qty)+' '+String(x.name).replace(/\|/g,' ')).join('||');
   const link='/go/tcg?to='+encodeURIComponent('https://partner.tcgplayer.com/k443Ov?u='+encodeURIComponent(target))+'&src=deck-lab';
-  window.open(link,'_blank','noopener');status('Opened TCGplayer with '+need.reduce((n,x)=>n+x.qty,0)+' cards'+(stock?' we don’t have in stock.':'.'));
+  window.open(link,'_blank','noopener');status('Opened TCGplayer with '+need.reduce((n,x)=>n+x.qty,0)+' cards'+(stock?' we don’t have in stock':'')+'. We may earn a small commission on TCGplayer purchases.');
  }
  else if(t.id==='dlb-copy'){const text=deckRowsToText(deck.rows);navigator.clipboard?.writeText(text).then(()=>status('Deck list copied.'),()=>status('Could not copy. Use Test this deck to see the list.'));}
  else if(t.id==='dlb-clear'){if(deck.rows.length&&!confirm('Clear this deck?'))return;deck={name:'My new deck',rows:[],sourceUrl:''};stock=null;persist();render();status('Cleared.');}
