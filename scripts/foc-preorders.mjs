@@ -2,6 +2,7 @@ import { unorderedBacklistLines, markOrdered } from './supplier-orders.mjs';
 import {comicDisplayName} from './comic-display-name.mjs';
 import { loadWeekSummary } from './foc-week-summary.mjs';
 import { renderBookAlertForm, alertBookTitle } from './book-alert-ui.mjs';
+import { ebaySearchAffiliateUrl, goLink } from './affiliate-links.mjs';
 import { comicFloor, comicIsIncentive } from './pricecharting-daily-sync.mjs';
 import { cachedPublicCatalog } from './public-catalog-cache.mjs';
 import { productFacts, storeOrganization, productIdentity, storePolicyHtml } from './storefront-seo.mjs';
@@ -925,6 +926,10 @@ async function preorderDetailPage(env, deps, skuId, providedSlug) {
   const appUrl = `https://www.themanapocket.com/preorders?sku=${encodeURIComponent(skuId)}`;
   const image = sku.coverImageUrl || '';
   const canPreorder = (cycleOpen(cycleRow) || !!sku.afterFoc) && sku.canPreorder;
+  // Can't be ordered here any more (FOC passed and not secured, sold out, or already out): a tagged eBay search for
+  // the same cover instead, counted through /go (store, 2027-01-01). Plain search link, no eBay API call.
+  const ebayWords = [seriesName + (issueNumber ? ' #' + issueNumber : ''), text(skuRow.cover_artist, 60).split(/[,&]/)[0], skuRow.is_incentive && sku.ratioThreshold ? '1:' + sku.ratioThreshold : ''].filter(Boolean).join(' ');
+  const ebayAlt = !canPreorder && !sku.shopHref && !requestInfo ? goLink('ebay', ebaySearchAffiliateUrl(ebayWords, env.EBAY_PARTNER_CAMPAIGN_ID), 'preorder-unavailable') : '';
   const facts=productFacts({category:'Comics',variant:sku.variantLabel,comic:{publisher,seriesName,number:issueNumber,coverArtists:sku.coverArtist?[sku.coverArtist]:[],writers:sku.writer?[sku.writer]:[],artists:sku.interiorArtist?[sku.interiorArtist]:[],storeDate:sku.onSaleDate}});
   const html = deps.mtgPageShell({
     title, description, canonicalPath, ogImage: image || undefined,
@@ -953,6 +958,7 @@ async function preorderDetailPage(env, deps, skuId, providedSlug) {
       `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">` +
       (sku.shopHref ? `<a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(sku.shopHref)}">Buy it now or make an offer →</a>` :
       `<a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(appUrl)}">${canPreorder ? 'Preorder this cover →' : 'View this cover →'}</a>`) +
+      (ebayAlt ? `<a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(ebayAlt)}" target="_blank" rel="noopener sponsored">Find it on eBay →</a>` : '') +
       (requestInfo ? `<a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(requestInfo.email)}">Email us about this cover</a><a class="mp-card" style="display:inline-block;padding:12px 20px" href="${deps.mtgEscapeHtml(requestInfo.text)}">Text us about this cover</a>` : '') +
       `<button id="mp-share-btn" style="padding:12px 20px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:transparent;color:inherit;cursor:pointer;font:inherit" data-title="${deps.mtgEscapeHtml(name)}" data-text="${deps.mtgEscapeHtml(description)}">Share</button>` +
       `</div>` +
@@ -972,13 +978,16 @@ async function preorderDetailPage(env, deps, skuId, providedSlug) {
   return new Response(html, { status:200, headers:{ 'Content-Type':'text/html;charset=UTF-8', 'Cache-Control':'public, max-age=300' } });
 }
 
-// Google Merchant feed rows for ratio covers a customer can preorder right now (store, 2027-01-01: "make sure they
-// show as Google merchant items for sale"), priced above cover:
-// - open week before the cutoff: not past the copies the store secured, if it set any;
+// Google Merchant feed rows for every comic cover a customer can preorder on the site right now (store, 2027-01-01:
+// "make sure they show as Google merchant items for sale"; "Build the Google feed"). Only what we can really sell:
+// - open week before the cutoff: any cover with a website price (ratio covers priced above cover; a ratio cover
+//   with secured copies stops at that count);
 // - after FOC ("If we secured them and they are still available for sale. They should pop up"): only covers on the
 //   uploaded cart with copies nobody has bought yet (website, eBay, checkouts in progress), same count as the wall.
+// Lean select (no descriptions) to keep database egress low; the feed itself is cached for hours.
 // Each links to the cover's own /preorder page.
-export async function ratioPreorderFeedItems(env, deps, now = new Date()) {
+export const ratioPreorderFeedItems = (...args) => preorderFeedItems(...args);
+export async function preorderFeedItems(env, deps, now = new Date()) {
   const db = preorderSeoDb(env, deps);
   const store = encodeURIComponent(deps.publicStoreId);
   const since = new Date(new Date(now).getTime() - 120 * 86400000).toISOString().slice(0, 10);
@@ -986,19 +995,18 @@ export async function ratioPreorderFeedItems(env, deps, now = new Date()) {
   const openCycles = (cycles || []).filter(c => cycleOpen(c, now));
   const afterCycles = (cycles || []).filter(c => afterFocCycle(c, now));
   const live = [];
-  const SKU_SELECT = 'id,cycle_id,family_id,title,variant_label,cover_image_url,publisher,description,on_sale_date,msrp_cents,customer_price_cents,secured_quantity,is_incentive,customer_enabled,flags';
+  const SKU_SELECT = 'id,cycle_id,family_id,title,variant_label,cover_image_url,publisher,on_sale_date,msrp_cents,customer_price_cents,secured_quantity,is_incentive,customer_enabled,flags';
+  const page = async filter => { const out = []; for (let offset = 0; offset < 20000; offset += 1000) { const { data } = await db(`comic_skus?${filter}&select=${SKU_SELECT}&order=id.asc&limit=1000&offset=${offset}`); out.push(...(data || [])); if ((data || []).length < 1000) break; } return out; };
   const openIds = openCycles.map(c => c.id);
   for (let i = 0; i < openIds.length; i += 50) {
-    const { data } = await db(`comic_skus?cycle_id=${inFilter(openIds.slice(i, i + 50))}&store_id=eq.${store}&customer_enabled=eq.true&is_incentive=eq.true&customer_price_cents=gt.0&select=${SKU_SELECT}&limit=5000`);
-    const rows = (data || []).filter(row => preorderPriceCents(row) > 0);
+    const rows = (await page(`cycle_id=${inFilter(openIds.slice(i, i + 50))}&store_id=eq.${store}&customer_enabled=eq.true&cover_image_url=not.is.null`)).filter(row => preorderPriceCents(row) > 0);
     const orderedByCycle = new Map();
-    for (const cycleId of new Set(rows.filter(row => Number(row.secured_quantity || 0) > 0).map(row => row.cycle_id))) orderedByCycle.set(cycleId, await orderedQtyBySku(db, cycleId));
-    live.push(...rows.filter(row => !(Number(row.secured_quantity || 0) > 0) || Number(row.secured_quantity) > (orderedByCycle.get(row.cycle_id)?.get(row.id) || 0)));
+    for (const cycleId of new Set(rows.filter(row => row.is_incentive && Number(row.secured_quantity || 0) > 0).map(row => row.cycle_id))) orderedByCycle.set(cycleId, await orderedQtyBySku(db, cycleId));
+    live.push(...rows.filter(row => !row.is_incentive || !(Number(row.secured_quantity || 0) > 0) || Number(row.secured_quantity) > (orderedByCycle.get(row.cycle_id)?.get(row.id) || 0)));
   }
   const today = pacificDay(now);
   for (const cycle of afterCycles) {
-    const { data:priced } = await db(`comic_skus?cycle_id=eq.${encodeURIComponent(cycle.id)}&store_id=eq.${store}&customer_enabled=eq.true&is_incentive=eq.true&secured_quantity=gt.0&on_sale_date=gt.${today}&customer_price_cents=gt.0&select=${SKU_SELECT}&limit=2000`);
-    const candidates = (priced || []).filter(row => preorderPriceCents(row) > 0);
+    const candidates = (await page(`cycle_id=eq.${encodeURIComponent(cycle.id)}&store_id=eq.${store}&customer_enabled=eq.true&secured_quantity=gt.0&on_sale_date=gt.${today}&cover_image_url=not.is.null`)).filter(row => preorderPriceCents(row) > 0);
     if (!candidates.length) continue;
     const { data:cycleSkus } = await db(`comic_skus?cycle_id=eq.${encodeURIComponent(cycle.id)}&select=id,is_incentive,secured_quantity,on_sale_date,customer_enabled&limit=5000`);
     const left = await afterFocAvailability(db, cycle.store_id, cycle, cycleSkus || [], { now, includePending:true });
@@ -1024,7 +1032,7 @@ export async function ratioPreorderFeedItems(env, deps, now = new Date()) {
       price:preorderPriceCents(row) / 100,
       onSaleDate:row.on_sale_date || '',
       publisher:text(row.publisher, 300),
-      description:text(String(row.description || '').replace(/<[^>]*>/g, ' '), 4000),
+      ratio:!!row.is_incentive,
     };
   });
 }

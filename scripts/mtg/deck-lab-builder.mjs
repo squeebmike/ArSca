@@ -347,7 +347,7 @@ export const builderHtml = `<section class="dl-panel dlb" id="dl-builder" aria-l
 <div class="dlb-row"><input id="dlb-url" inputmode="url" maxlength="300" placeholder="Paste a Moxfield or Archidekt deck link" aria-label="Moxfield or Archidekt deck link"><button id="dlb-import">Import link</button></div>
 <div class="dlb-grid"><div>${needsThemeHtml}<div class="dlb-row"><input id="dlb-q" type="search" maxlength="200" placeholder="Search cards · e.g. Sol Ring, t:dragon c:r" aria-label="Search cards"><button id="dlb-browse">Browse all cards</button><select id="dlb-to" aria-label="Add cards to"><option value="main">Add to deck</option><option value="sideboard">Add to sideboard</option><option value="commander">Set as commander</option></select></div><p id="dlb-search-note" class="dl-note" role="status">Search uses Scryfall syntax and your selected format.</p><div id="dlb-results" class="dlb-results"></div><nav id="dlb-pages" aria-label="Card result pages" hidden><button id="dlb-prev">Previous page</button> <button id="dlb-next">Next page</button></nav></div>
 <div><label for="dlb-name">Deck name</label><input id="dlb-name" maxlength="80" value="My new deck"><div class="dlb-stats"><div><div id="dlb-count" class="dlb-count">0</div><div class="dl-note" id="dlb-count-note">cards</div></div><div class="dlb-curve" id="dlb-curve" aria-label="Mana curve"></div></div><div id="dlb-pips" class="dlb-pips"></div>${needsPanelHtml}
-<div class="dl-actions"><button id="dlb-test" class="primary">Test this deck</button><button id="dlb-stock-btn">What’s in stock?</button><button id="dlb-save">Save to my account</button><button id="dlb-copy">Copy list</button><button id="dlb-clear">Clear</button></div><p id="dlb-status" class="dl-status" role="status">Your deck is kept on this device until you save it.</p>
+<div class="dl-actions"><button id="dlb-test" class="primary">Test this deck</button><button id="dlb-stock-btn">What’s in stock?</button><button id="dlb-save">Save to my account</button><button id="dlb-copy">Copy list</button><button id="dlb-tcg">Buy on TCGplayer</button><button id="dlb-clear">Clear</button></div><p id="dlb-status" class="dl-status" role="status">Your deck is kept on this device until you save it.</p>
 <div id="dlb-list" class="dlb-list"></div><div id="dlb-buy" class="dlb-buy" hidden></div>
 <details id="dlb-mine" class="dlb-decks"><summary>My saved decks</summary><div id="dlb-mine-body"><p class="dl-note">Loading…</p></div></details></div></div></section>`;
 
@@ -446,6 +446,15 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||
  if(t.dataset.dlbOpen){openDeck(t.dataset.dlbOpen);return;}
  if(t.dataset.dlbDel){deleteDeck(t.dataset.dlbDel,t.dataset.name||'this deck');return;}
  if(t.id==='dlb-import')importLink();else if(t.id==='dlb-test')testDeck();else if(t.id==='dlb-stock-btn')checkStock();else if(t.id==='dlb-save')saveDeck();
+ else if(t.id==='dlb-tcg'){
+  // Store, 2027-01-01: "Build the ... Deck Lab button." The whole deck (or, after "What's in stock?", just the cards
+  // we don't have) goes into TCGplayer's cart form through the store's partner link, counted by /go/tcg.
+  const need=[];for(const r of deck.rows){let have=0;if(stock&&stock[r.name])have=stock[r.name].reduce((n,x)=>n+x.available,0);const q=r.qty-Math.min(r.qty,have);if(q>0){const e=need.find(x=>x.name===r.name);if(e)e.qty+=q;else need.push({name:r.name,qty:q});}}
+  if(!need.length){status(deck.rows.length?'We have every card in this deck. Use Add all to cart below.':'Add some cards first.');return;}
+  const target='https://www.tcgplayer.com/massentry?productline=Magic&c='+need.slice(0,250).map(x=>Math.min(250,x.qty)+' '+String(x.name).replace(/\|/g,' ')).join('||');
+  const link='/go/tcg?to='+encodeURIComponent('https://partner.tcgplayer.com/k443Ov?u='+encodeURIComponent(target))+'&src=deck-lab';
+  window.open(link,'_blank','noopener');status('Opened TCGplayer with '+need.reduce((n,x)=>n+x.qty,0)+' cards'+(stock?' we don’t have in stock.':'.'));
+ }
  else if(t.id==='dlb-copy'){const text=deckRowsToText(deck.rows);navigator.clipboard?.writeText(text).then(()=>status('Deck list copied.'),()=>status('Could not copy. Use Test this deck to see the list.'));}
  else if(t.id==='dlb-clear'){if(deck.rows.length&&!confirm('Clear this deck?'))return;deck={name:'My new deck',rows:[],sourceUrl:''};stock=null;persist();render();status('Cleared.');}
 });
