@@ -101,6 +101,14 @@ export function whatnotPackage(d = {}, price = 0, item = {}) {
   return pkg.kind === 'custom' ? { profileKind: '', profile: asProfile(pkg) } : { profileKind: pkg.kind === 'comic' ? 'comic' : 'v2-' + pkg.kind, profile: WHATNOT_PROFILES[pkg.kind === 'comic' ? 'comic' : 'v2-' + pkg.kind] };
 }
 
+// BLANKS ARE ART REQUESTS ONLY (store, 2027-01-01: Avengers #1 blanks went on
+// Whatnot by accident at $5.99, no artwork). A blank cover never lists on
+// Whatnot as a plain comic -- same name rule as the website checkout -- and an
+// existing listing goes to 0. whatnotArtListing:true on the item is the one
+// exception: a blank sold with the store's own sketch at its own price.
+export const whatnotBlankBlocked = (d = {}, item = {}) => /\bblank\b/i.test(String(d.name || item.name || '')) && d.whatnotArtListing !== true;
+export const WHATNOT_BLANK_ERROR = 'Blank cover: art requests only, not listed on Whatnot';
+
 // --- What Whatnot should show ------------------------------------------------
 // item: the Worker's shapeStorefrontItem(row) -- the website's own price
 // rule, photos and category. data: the row's raw data.
@@ -111,7 +119,7 @@ export function whatnotDesired(row, item, { autoTitles = true } = {}) {
   const wanted = d.sellOnWhatnot === true;
   // 'bundled': the item now sells only inside its bundle (store, 2026-11-08),
   // so its own Whatnot listing goes to 0 and it can't sell twice.
-  const sellable = wanted && !['sold', 'archived', 'deleted', 'presale', 'bundled', 'returned', 'lost_damaged', 'sold_pending_pickup', 'sold_pending_shipment'].includes(status) && !item.awaitingReceipt && !item.dropship;
+  const sellable = wanted && !['sold', 'archived', 'deleted', 'presale', 'bundled', 'returned', 'lost_damaged', 'sold_pending_pickup', 'sold_pending_shipment'].includes(status) && !item.awaitingReceipt && !item.dropship && !whatnotBlankBlocked(d, item);
   const qty = sellable ? Math.max(0, Math.min(9999, Math.floor(Number(d.quantity ?? d.qty ?? 1) || 0))) : 0;
   // Whatnot takes whole dollars only ("amount must be a whole number of
   // USD", 2026-11-03): rounded UP so nothing sells under the dashboard price
@@ -703,6 +711,7 @@ export async function addItemsToWhatnotShow(itemIds, showId, deps, { auction = n
   for (const id of itemIds) {
     const row = rows.get(id);
     if (!row) { results.push({ id, error: 'Item not found' }); continue; }
+    if (whatnotBlankBlocked(row.data || {})) { results.push({ id, name: row.data?.name, error: WHATNOT_BLANK_ERROR }); continue; }
     const linkKey = `whatnot-link:${deps.storeId}:${id}`;
     let link = await deps.kvGet(linkKey);
     // A show-only item goes in with its real count (it sat at 0 outside a show).

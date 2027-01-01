@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2027.01.01-web-orders-only';
+const APP_VERSION = '2027.01.01-whatnot-blank-guard';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -4571,7 +4571,16 @@ function whatnotSyncSummaryHtml(last, items){
 function whatnotModeOf(item = {}){ return item.sellOnWhatnot !== true ? 'off' : item.whatnotShowOnly === true ? 'auction' : 'bin'; }
 // BUY IT NOW from an auction (2026-11-24: "I want all BIN items available all the time"): whatnotToBin asks the server to
 // take it off the show's auction on Whatnot and put it back in the shop at its price (the flag alone left it reserved).
+// BLANKS ARE ART REQUESTS ONLY (store, 2027-01-01): a blank cover never goes on Whatnot as a plain comic.
+// The Worker refuses it too (scripts/whatnot-sync.mjs whatnotBlankBlocked); this stops it here with a reason.
+const WHATNOT_BLANK_MSG = 'Blank covers are art requests only -- not listed on Whatnot';
+function whatnotBlankItem(item = {}){ return /\bblank\b/i.test(String(item.name || '')) && item.whatnotArtListing !== true; }
 function whatnotModePatch(mode){ return { sellOnWhatnot: mode === 'bin' || mode === 'auction', whatnotShowOnly: mode === 'auction', ...(mode === 'bin' ? { whatnotToBin: true } : {}) }; }
+// The edit screens: a blank saved as Buy It Now or Auction is kept Off, with the reason shown.
+function whatnotModePatchFor(mode, name){
+  if(mode !== 'off' && whatnotBlankItem({ name })){ toast_dash(WHATNOT_BLANK_MSG + ' (set to Off)'); mode = 'off'; }
+  return whatnotModePatch(mode);
+}
 // WN AUCTION only on books really in a show still to come (store, 2026-12-18: "it shouldn't say it's there"). The server
 // says which auction-marked books are in a live or scheduled show; the rest show (and filter) as not on Whatnot, and one
 // tap sets them OFF.
@@ -4631,8 +4640,10 @@ async function backToBuyItNowIds(ids){
   return d;
 }
 async function setWhatnotModeSelected(mode){
-  const items = all.filter(i => inventoryBulkSelectedIds.has(i.id) && i.source === 'built_in' && whatnotModeOf(i) !== mode);
-  if(!items.length){ toast_dash('Those items are already set that way'); return; }
+  const picked = all.filter(i => inventoryBulkSelectedIds.has(i.id) && i.source === 'built_in' && whatnotModeOf(i) !== mode);
+  const items = mode === 'off' ? picked : picked.filter(i => !(typeof whatnotBlankItem === 'function' && whatnotBlankItem(i)));
+  if(picked.length > items.length) toast_dash((picked.length - items.length) + ' blank cover(s) skipped: art requests only');
+  if(!items.length){ if(picked.length === items.length) toast_dash('Those items are already set that way'); return; }
   const label = { off:'Off (not on Whatnot)', bin:'Buy It Now', auction:'Auction (show only)' }[mode];
   if(!confirm('Set ' + items.length + ' item' + (items.length === 1 ? '' : 's') + ' to Whatnot: ' + label + '?')) return;
   let done = 0;
@@ -5025,8 +5036,10 @@ async function applyWhatnotCostsToPast(){
 // the next scheduled show's lineup. Any not on Whatnot yet get SELL ON
 // WHATNOT ticked and are listed first.
 async function addSelectedToNextWhatnotShow(asAuction){
-  const items = all.filter(i => inventoryBulkSelectedIds.has(i.id) && i.source === 'built_in');
-  if(!items.length){ toast_dash('Select inventory items first'); return; }
+  const picked = all.filter(i => inventoryBulkSelectedIds.has(i.id) && i.source === 'built_in');
+  const items = picked.filter(i => !(typeof whatnotBlankItem === 'function' && whatnotBlankItem(i)));
+  if(picked.length > items.length) toast_dash((picked.length - items.length) + ' blank cover(s) skipped: art requests only');
+  if(!items.length){ if(!picked.length) toast_dash('Select inventory items first'); return; }
   let show = null;
   try {
     const r = await storeWorkerFetch(WORKER + '/whatnot/shows/next?store_id=' + encodeURIComponent(getActiveStoreId()), { cache:'no-store' });
@@ -26271,8 +26284,10 @@ async function setWhatnotQtyMatched(rows){
 // zeroes them (scripts/whatnot-sync.mjs): a sync goes as soon as the saves
 // finish, and the 10-minute run carries on with the rest of a big batch.
 async function setSellOnWhatnotSelected(on){
-  const items = all.filter(i => inventoryBulkSelectedIds.has(i.id) && i.source === 'built_in' && (i.sellOnWhatnot === true) !== on);
-  if(!items.length){ toast_dash(on ? 'The selected items are already set to sell on Whatnot' : 'None of the selected items are selling on Whatnot'); return; }
+  const picked = all.filter(i => inventoryBulkSelectedIds.has(i.id) && i.source === 'built_in' && (i.sellOnWhatnot === true) !== on);
+  const items = on ? picked.filter(i => !(typeof whatnotBlankItem === 'function' && whatnotBlankItem(i))) : picked;
+  if(picked.length > items.length) toast_dash((picked.length - items.length) + ' blank cover(s) skipped: art requests only');
+  if(!items.length){ if(picked.length === items.length) toast_dash(on ? 'The selected items are already set to sell on Whatnot' : 'None of the selected items are selling on Whatnot'); return; }
   const msg = on
     ? 'List ' + items.length + ' item' + (items.length === 1 ? '' : 's') + ' on Whatnot (Buy It Now, same price as here)? Items already listed there another way would be listed twice.'
     : 'Stop selling ' + items.length + ' item' + (items.length === 1 ? '' : 's') + ' on Whatnot? They go to 0 there.';
@@ -28137,7 +28152,7 @@ async function confirmAddToInventoryFromModal(){
     signAddonPrice: Math.max(0, parseFloat(document.getElementById('edit-sign-addon')?.value) || 0),
     remarqueRequests: !!document.getElementById('edit-remarque-ok')?.checked,
     is_sealed: document.getElementById('edit-is-sealed').checked,
-    ...whatnotModePatch(document.getElementById('edit-whatnot-mode')?.value),
+    ...whatnotModePatchFor(document.getElementById('edit-whatnot-mode')?.value, (document.getElementById('edit-name')?.value || item.name || '').trim()),
     photos: [...editPhotosWorking],
     ...tcgReferencePatch,
     ...pcReferencePatch,
@@ -28420,7 +28435,7 @@ async function confirmEditAndSync() {
     signAddonPrice: Math.max(0, parseFloat(document.getElementById('edit-sign-addon')?.value) || 0),
     remarqueRequests: !!document.getElementById('edit-remarque-ok')?.checked,
     is_sealed: document.getElementById('edit-is-sealed').checked,
-    ...whatnotModePatch(document.getElementById('edit-whatnot-mode')?.value),
+    ...whatnotModePatchFor(document.getElementById('edit-whatnot-mode')?.value, (document.getElementById('edit-name')?.value || item.name || '').trim()),
     ...tcgReferencePatch,
     ...pcReferencePatch,
     ...inventoryOwnershipPatch(),
