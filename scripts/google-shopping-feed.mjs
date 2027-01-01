@@ -87,7 +87,7 @@ export function feedEntry(item, { itemSlug, available = true } = {}) {
   return `<item>${tags.map(([k, v]) => `<${k}>${xml(v)}</${k}>`).join('')}</item>`;
 }
 
-// A ratio cover open for preorder on the FOC wall (ratioPreorderFeedItems in foc-preorders.mjs): sold as a
+// A comic cover open for preorder on the FOC wall (preorderFeedItems in foc-preorders.mjs): sold as a
 // preorder that ships on its release date, new, linking to the cover's own /preorder page.
 export function preorderFeedEntry(p) {
   if (!p || !p.id || !p.title) return null;
@@ -105,7 +105,7 @@ export function preorderFeedEntry(p) {
     ['g:condition', 'new'],
     ...(p.publisher ? [['g:brand', clip(p.publisher, 70)]] : []),
     ['g:identifier_exists', 'no'],
-    ['g:product_type', 'Comics > Ratio variant preorders'],
+    ['g:product_type', p.ratio === false ? 'Comics > Preorders' : 'Comics > Ratio variant preorders'],
   ];
   return `<item>${tags.map(([k, v]) => `<${k}>${xml(v)}</${k}>`).join('')}</item>`;
 }

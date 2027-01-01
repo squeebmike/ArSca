@@ -58,6 +58,7 @@
     {"pattern":"www.themanapocket.com/account-boxes","zone_name":"themanapocket.com"},
     { "pattern": "www.themanapocket.com/shipping-and-returns*", "zone_name": "themanapocket.com" },
     { "pattern": "www.themanapocket.com/shawnwarnerart*", "zone_name": "themanapocket.com" },
+    { "pattern": "www.themanapocket.com/go/*", "zone_name": "themanapocket.com" },
     { "pattern": "www.themanapocket.com/sitemap.xml*", "zone_name": "themanapocket.com" },
     { "pattern": "www.themanapocket.com/order-confirmation*", "zone_name": "themanapocket.com" },
 

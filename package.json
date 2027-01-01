@@ -184,7 +184,7 @@
     "test:ebay-shipping-label": "node tests/ebay-shipping-label.test.mjs",
     "test:ebay-promote-listing-now": "node tests/ebay-promote-listing-now.test.mjs",
     "test:storefront-real-shipping": "node tests/storefront-real-shipping.test.mjs",
-    "test:foc-preorders": "node tests/foc-preorders.test.mjs && node tests/foc-ratio-price-rule.test.mjs",
+    "test:foc-preorders": "node tests/foc-preorders.test.mjs && node tests/foc-ratio-price-rule.test.mjs && node tests/affiliate-links.test.mjs",
     "test:foc-prh-cart-import": "node tests/foc-prh-cart-import.test.mjs",
     "test:card-intake-backend": "node tests/card-intake-backend.test.mjs",
     "test:card-intake-window-exposure": "node tests/card-intake-window-exposure.test.mjs",

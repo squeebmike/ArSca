@@ -87,6 +87,7 @@ on:
       - scripts/monthly-pull-boxes.mjs
       - scripts/monthly-box-page.mjs
       - scripts/art-quote-page.mjs
+      - scripts/affiliate-links.mjs
       - tests/monthly-pull-boxes.test.mjs
       - scripts/pull-list-page.mjs
       - scripts/reserve-page.mjs
