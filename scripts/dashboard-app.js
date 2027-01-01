@@ -15535,6 +15535,9 @@ const BUILT_IN_ITEM_SIMPLE_FIELDS = [
   ['consignorName',''], ['consignmentId',''], ['signed_by',''],
   ['pokemonPriceTrackerLastUpdated',''],
   ['signature_value',0,'num'], ['minPrice',0,'num'], ['ceilingPrice',0,'num'],
+  // Shawn Warner covers and prints: what a customer pays to add Shawn's signature at checkout, and whether
+  // the item page offers a remarque request (store, 2027-01-01: set per item in the dashboard).
+  ['signAddonPrice',0,'num'], ['remarqueRequests',false,'bool'],
   // Automatic floor (cost + minimum profit after eBay fees) -- see
   // computeAutoFloor. Listed here so it survives every later save.
   ['autoFloor',0,'num'],
@@ -27911,6 +27914,8 @@ function openEditModal(id) {
   document.getElementById('edit-signed').checked = item.is_signed || false;
   document.getElementById('edit-signed-by').value = item.signed_by || '';
   document.getElementById('edit-signature-value').value = item.signature_value || '';
+  if(document.getElementById('edit-sign-addon'))document.getElementById('edit-sign-addon').value = item.signAddonPrice || '';
+  if(document.getElementById('edit-remarque-ok'))document.getElementById('edit-remarque-ok').checked = !!item.remarqueRequests;
   toggleEditSignatureRow();
   document.getElementById('edit-is-sealed').checked = item.is_sealed || false;
   const whatnotMode = document.getElementById('edit-whatnot-mode');
@@ -28016,6 +28021,8 @@ function openAddToInventoryModal(idx){
   document.getElementById('edit-signed').checked = item.is_signed || false;
   document.getElementById('edit-signed-by').value = item.signed_by || '';
   document.getElementById('edit-signature-value').value = item.signature_value || '';
+  if(document.getElementById('edit-sign-addon'))document.getElementById('edit-sign-addon').value = item.signAddonPrice || '';
+  if(document.getElementById('edit-remarque-ok'))document.getElementById('edit-remarque-ok').checked = !!item.remarqueRequests;
   toggleEditSignatureRow();
   document.getElementById('edit-is-sealed').checked = item.is_sealed || false;
   const whatnotMode = document.getElementById('edit-whatnot-mode');
@@ -28127,6 +28134,8 @@ async function confirmAddToInventoryFromModal(){
     is_signed: document.getElementById('edit-signed').checked,
     signed_by: document.getElementById('edit-signed-by').value.trim(),
     signature_value: parseFloat(document.getElementById('edit-signature-value')?.value) || 0,
+    signAddonPrice: Math.max(0, parseFloat(document.getElementById('edit-sign-addon')?.value) || 0),
+    remarqueRequests: !!document.getElementById('edit-remarque-ok')?.checked,
     is_sealed: document.getElementById('edit-is-sealed').checked,
     ...whatnotModePatch(document.getElementById('edit-whatnot-mode')?.value),
     photos: [...editPhotosWorking],
@@ -28408,6 +28417,8 @@ async function confirmEditAndSync() {
     is_signed: document.getElementById('edit-signed').checked,
     signed_by: document.getElementById('edit-signed-by').value.trim(),
     signature_value: parseFloat(document.getElementById('edit-signature-value')?.value) || 0,
+    signAddonPrice: Math.max(0, parseFloat(document.getElementById('edit-sign-addon')?.value) || 0),
+    remarqueRequests: !!document.getElementById('edit-remarque-ok')?.checked,
     is_sealed: document.getElementById('edit-is-sealed').checked,
     ...whatnotModePatch(document.getElementById('edit-whatnot-mode')?.value),
     ...tcgReferencePatch,

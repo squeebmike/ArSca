@@ -3593,6 +3593,14 @@ body.store-no-ebay [onclick*="ebay" i]{display:none !important;}
         </div>
         <div style="font-family:var(--font-mono);font-size:9px;color:var(--dim);margin-top:5px">Added on top of the market/list price as a fixed amount -- stays what you set it to when the item's own price changes, it doesn't get recalculated as a percentage.</div>
       </div>
+      <div id="edit-art-addons" style="margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:8px">
+        <div style="font-size:11px;font-weight:700;margin-bottom:6px">Shawn Warner add-ons on the website</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end">
+          <div><label>Signature add-on price ($)</label><input type="number" id="edit-sign-addon" step="0.01" min="0" placeholder="0 = not offered"></div>
+          <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="edit-remarque-ok"> Take remarque requests</label>
+        </div>
+        <div style="font-family:var(--font-mono);font-size:9px;color:var(--dim);margin-top:5px">Signature: customers can add it in the cart for this price; the order says SIGN THIS. Remarque: the item page shows a request form with their budget, and you send a quote.</div>
+      </div>
     </div>
 
     <div style="margin-top:10px;border-top:1px solid var(--border);padding-top:10px">

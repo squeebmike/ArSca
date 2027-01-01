@@ -1,6 +1,6 @@
 import { referenceLookups } from './scripts/sports-reference-images.mjs';
 import { shippingWeightProposal } from './scripts/item-shipping-weights.mjs';
-import { shippingAndReturnsBody, artGalleryBody, excludeUtilityPages, isCommissionBlank, commissionBlanks, artPrints } from './scripts/storefront-help.mjs';
+import { shippingAndReturnsBody, artGalleryBody, excludeUtilityPages, isCommissionBlank, commissionBlanks, artPrints, presaleComics, presaleComicsBody } from './scripts/storefront-help.mjs';
 import { matchesPeachMomoko } from './scripts/shopping-discovery.mjs';
 import { customerProductType, customerTypeMatches, productTrustHtml, shippingSummaryHtml } from './scripts/storefront-presentation.mjs';
 import { comicDisplayName } from './scripts/comic-display-name.mjs';
@@ -712,7 +712,9 @@ async function loadCartForShipping(env, storeId, requestedItemsRaw) {
     if (typeof presalePastDue === 'function' && presalePastDue(d)) return { error: json({ ok:false, error:`"${d.name || 'This presale'}" is past its release date and we're confirming our copies. Ask us about it.` }, 409) };
     if (storefrontStatusBlocks(invStatus, { presaleShipsLater:shopSellsFocPresale(row) }) || (d.source === 'foc_presale' && !d.focReceivedAt && !shopSellsFocPresale(row)) || availableQty < qty || d.soldAt || d.archivedAt) return { error: json({ ok:false, error:`"${d.name || 'An item'}" in your cart just sold out` }, 409) };
     const checkoutBase = Number(d.priceOverride || 0) || marketRulePrice(Number(d.market || d.marketPrice || d.rawMarketPrice || d.price || 0) || 0, d.priceRule);
-    const unitPrice = Math.max(checkoutBase, Number(d.minPrice || 0) || 0, Number(d.autoFloor || 0) || 0) + (Number(d.signature_value || 0) || 0);
+    const signAddon = Math.max(0, Number(d.signAddonPrice) || 0);
+    if (req.signed === true && !(signAddon > 0)) return { error: json({ ok:false, error:`Shawn's signature is no longer offered on "${d.name || 'this item'}". Remove it from your cart and add it again.` }, 409) };
+    const unitPrice = Math.max(checkoutBase, Number(d.minPrice || 0) || 0, Number(d.autoFloor || 0) || 0) + (Number(d.signature_value || 0) || 0) + (req.signed === true ? signAddon : 0);
     if (unitPrice <= 0) return { error: json({ ok:false, error:`"${d.name || 'An item'}" doesn't have a price set yet` }, 409) };
     // What it ships in (scripts/shipping-package.mjs, the same chart Whatnot
     // uses): only raw singles can share an envelope.
@@ -723,7 +725,7 @@ async function loadCartForShipping(env, storeId, requestedItemsRaw) {
     subtotalCents += Math.round(unitPrice * 100) * qty;
     totalWeightOz += pkg.contentsOz * qty;
     shippingLines.push({package:pkg,quantity:qty});
-    lineItems.push({ itemId, quantity: qty, unitPrice, costBasis:inventoryCostBasisFromData(d), title: d.name || d.title || 'Item', category: d.category || d.type || 'Other', condition: d.condition || d.grade || '', imageUrl: cleanUrlLoose(d.image || d.img || d.imageUrl || d.image_url || d.photo) });
+    lineItems.push({ itemId, quantity: qty, unitPrice, costBasis:inventoryCostBasisFromData(d), ...(req.signed === true ? { signed:true, signAddon } : {}), title: (d.name || d.title || 'Item') + (req.signed === true ? ' + SIGNED by Shawn Warner (sign before shipping)' : ''), category: d.category || d.type || 'Other', condition: d.condition || d.grade || '', imageUrl: cleanUrlLoose(d.image || d.img || d.imageUrl || d.image_url || d.photo) });
   }
   if (subtotalCents < 50) return { error: json({ ok:false, error:'Order subtotal is too small to check out' }, 400) };
   return { lineItems, subtotalCents, totalQuantity, allRawSingles, totalWeightOz, shippingPackage:cartShippingPackage(shippingLines), shippingError };
@@ -1181,6 +1183,9 @@ function shapeStorefrontItem(row) {
   item.productType = customerProductType(item);
   // Make Offer: everything except a new book at cover price or below (scripts/storefront-offers.mjs).
   item.makeOffer = offerAllowed(item);
+  // Shawn Warner add-ons, set per item in the dashboard: a paid signature in the cart, and a remarque request (quoted).
+  item.signAddonPrice = Math.max(0, Math.round((Number(d.signAddonPrice) || 0) * 100) / 100);
+  item.remarqueRequests = d.remarqueRequests === true;
   return item;
 }
 
@@ -3121,7 +3126,7 @@ function mtgPageShell({ title, description, canonicalPath, ogImage, ogType, json
     // (not sticky) + the scrolled/is-hidden classes below replicate the real
     // site's own scroll-hide/blur nav behavior (see mtgSiteNavScript).
     (chrome ? '' : mtgFallbackChromeCss()) +
-    `.mp-wrap{max-width:1080px;margin:0 auto;padding:24px 16px 0}.mp-crumb{font-size:13px;opacity:.65;margin-bottom:16px}.mp-crumb a{color:var(--wo-accent,#c8b8ff)}h1{font-size:clamp(22px,4vw,32px);margin:0 0 8px}.mp-sub{opacity:.7;font-size:14px;margin-bottom:24px}.mp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}.mp-card{display:block;border:1px solid var(--wo-border);border-radius:12px;overflow:hidden;background:var(--wo-surface);text-decoration:none;color:inherit}.mp-card img{width:100%;display:block;background:var(--wo-surface,#16101f)}.mp-card-body{padding:10px 12px}.mp-card>.mp-card-shopping{padding:0 12px 10px;font-size:13px;overflow-wrap:anywhere}.mp-card>a{color:inherit;text-decoration:none}.mp-card-name{font-size:13px;font-weight:700;line-height:1.3}.mp-card-price{font-size:12px;color:var(--wo-accent,#8bd450);font-weight:700;margin-top:4px}.mp-set-list{display:grid;gap:10px}.mp-set-row{display:flex;justify-content:space-between;gap:12px;padding:12px 16px;border:1px solid var(--wo-border);border-radius:10px;text-decoration:none;color:inherit}.mp-set-row:hover{border-color:var(--wo-accent,#8bd450)}.mp-detail{display:grid;grid-template-columns:280px 1fr;gap:32px}@media(max-width:640px){.mp-detail{grid-template-columns:1fr}}.mp-detail img{width:100%;border-radius:14px}.mp-prices{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}.mp-price-pill{background:var(--wo-surface-alt,rgba(139,212,80,.15));color:var(--wo-accent,#8bd450);font-weight:800;padding:8px 14px;border-radius:999px;font-size:14px}.mp-oracle{white-space:pre-wrap;line-height:1.6;font-size:14px;opacity:.9;margin-top:16px}.mp-meta{font-size:13px;opacity:.65;margin-top:8px}</style>${collectorPage?collectorPageStyles:''}</head>` +
+    `.mp-wrap{max-width:1080px;margin:0 auto;padding:24px 16px 0;font-size:16px;line-height:1.5}.mp-wrap :where(p,li,dd,dt,label,td,th){font-size:16px;line-height:1.5}.mp-wrap :where(h2){font-size:clamp(20px,2.6vw,26px);line-height:1.2}.mp-wrap :where(h3){font-size:18px;line-height:1.3}.mp-wrap :where(h4){font-size:15px;line-height:1.3}.mp-wrap :where(small){font-size:13px}.mp-crumb{font-size:13px;opacity:.65;margin-bottom:16px}.mp-crumb a{color:var(--wo-accent,#c8b8ff)}h1{font-size:clamp(22px,4vw,32px);margin:0 0 8px}.mp-sub{opacity:.7;font-size:14px;margin-bottom:24px}.mp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}.mp-card{display:block;border:1px solid var(--wo-border);border-radius:12px;overflow:hidden;background:var(--wo-surface);text-decoration:none;color:inherit}.mp-card img{width:100%;display:block;background:var(--wo-surface,#16101f)}.mp-card-body{padding:10px 12px}.mp-card>.mp-card-shopping{padding:0 12px 10px;font-size:13px;overflow-wrap:anywhere}.mp-card>a{color:inherit;text-decoration:none}.mp-card-name{font-size:13px;font-weight:700;line-height:1.3}.mp-card-price{font-size:12px;color:var(--wo-accent,#8bd450);font-weight:700;margin-top:4px}.mp-set-list{display:grid;gap:10px}.mp-set-row{display:flex;justify-content:space-between;gap:12px;padding:12px 16px;border:1px solid var(--wo-border);border-radius:10px;text-decoration:none;color:inherit}.mp-set-row:hover{border-color:var(--wo-accent,#8bd450)}.mp-detail{display:grid;grid-template-columns:280px 1fr;gap:32px}@media(max-width:640px){.mp-detail{grid-template-columns:1fr}}.mp-detail img{width:100%;border-radius:14px}.mp-prices{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}.mp-price-pill{background:var(--wo-surface-alt,rgba(139,212,80,.15));color:var(--wo-accent,#8bd450);font-weight:800;padding:8px 14px;border-radius:999px;font-size:14px}.mp-oracle{white-space:pre-wrap;line-height:1.6;font-size:14px;opacity:.9;margin-top:16px}.mp-meta{font-size:13px;opacity:.65;margin-top:8px}</style>${collectorPage?collectorPageStyles:''}</head>` +
     (chrome
       ? `<body>${chrome.nav}<div class="mp-wrap${collectorPage?' mp-collector-page':''}">${bodyHtml}</div>${productView}${chrome.footer || mtgSiteFooter()}${chrome.bodyEnd}</body></html>`
       : `<body>${mtgSiteHeader()}<div class="mp-wrap${collectorPage?' mp-collector-page':''}">${bodyHtml}</div>${productView}${mtgSiteFooter()}` +
@@ -9781,6 +9786,26 @@ async function routeRequest(request, env, ctx) {
       const response = json({ ok:true, prints, blanks, galleryUrl:site + '/shawnwarnerart' }, 200, { 'Cache-Control':'public, max-age=300' });
       ctx.waitUntil(caches.default.put(key, response.clone()));
       return response;
+    }
+    // Presale ratio covers for sale ahead of release: the home page's "Presale & ratio" row (feed) and the page it
+    // links to (store, 2027-01-01: "pre sale ratio should have its own section on home page to scroll through").
+    if (request.method === 'GET' && (url.pathname === '/public/storefront/presale-showcase' || url.pathname === '/comics/presale' || url.pathname === '/comics/presale/')) {
+      const site = 'https://www.themanapocket.com';
+      const itemUrlFor = i => i.linkUrl || site + '/item/' + encodeURIComponent(i.id) + '/' + itemDetailSlug(i);
+      if (url.pathname === '/public/storefront/presale-showcase') {
+        const key = new Request('https://cache.local/public/storefront/presale-showcase/v1');
+        const cached = await caches.default.match(key);
+        if (cached) { const r = new Response(cached.body, cached); Object.entries(CORS).forEach(([k, v]) => r.headers.set(k, v)); return r; }
+        const inventory = await optionalCatalogInventory(signal => fetchAllListableStorefrontItemsCached(env, ctx, signal));
+        const items = presaleComics(Array.isArray(inventory) ? inventory.filter(isStorefrontItemAvailable) : []).slice(0, 16)
+          .map(i => ({ id:i.id, name:i.name, image:i.image || '', price:i.price || 0, onSaleDate:i.onSaleDate || '', url:itemUrlFor(i) }));
+        const response = json({ ok:true, items, allUrl:site + '/comics/presale' }, 200, { 'Cache-Control':'public, max-age=300' });
+        ctx.waitUntil(caches.default.put(key, response.clone()));
+        return response;
+      }
+      const inventory = await optionalCatalogInventory(signal => fetchAllListableStorefrontItemsCached(env, ctx, signal));
+      if (!Array.isArray(inventory)) return itemTemporarilyUnavailablePage(url.pathname);
+      return mtgHtmlResponse(mtgPageShell({ title:'Presale Comics & Ratio Covers | The Mana Pocket', description:'Presale ratio variant covers you can order now. Ships or ready for pickup when the book arrives.', canonicalPath:'/comics/presale', bodyHtml:presaleComicsBody(inventory.filter(isStorefrontItemAvailable), mtgEscapeHtml, i => itemUrlFor(i).replace(site, '')) }));
     }
     if (request.method === 'GET' && ['/shipping-and-returns','/shawnwarnerart'].includes(url.pathname)) {
       if(url.pathname==='/shipping-and-returns')return mtgHtmlResponse(mtgPageShell({title:'Shipping, Pickup & Returns | The Mana Pocket',description:'U.S. shipping, local pickup, comic preorders, supplier deliveries and return information from The Mana Pocket.',canonicalPath:url.pathname,bodyHtml:shippingAndReturnsBody()}));

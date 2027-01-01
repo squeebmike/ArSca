@@ -14,6 +14,7 @@ try{
  const get=path=>api.fetch(new Request('https://www.themanapocket.com'+path),{SUPABASE_URL:'https://database.example',SUPABASE_SERVICE_ROLE_KEY:'test'},{waitUntil(){}});
  const policy=await get('/shipping-and-returns');assert.equal(policy.status,200);const policyText=await policy.text();assert.match(policyText,/Returns are accepted for defective items only/);assert.match(policyText,/do not accept change-of-mind returns or exchanges/);assert.doesNotMatch(policyText,/within 7 days|unopened sealed products and raw singles may be returned/);
  const gallery=await get('/shawnwarnerart');assert.equal(gallery.status,200);const html=await gallery.text();assert.match(html,/Actual print/);assert.match(html,/\/item\/real-print\/actual-print/);
+ const presalePage=await get('/comics/presale');assert.equal(presalePage.status,200);assert.match(await presalePage.text(),/Presale comics &amp; ratio covers/);
  const sitemap=await get('/sitemap.xml');assert.doesNotMatch(await sitemap.text(),/order-confirmation/);
  const confirmation=await get('/order-confirmation');assert.equal(confirmation.headers.get('X-Robots-Tag'),'noindex, follow');assert.match(await confirmation.text(),/Order confirmed/);
  const config=fs.readFileSync('wrangler.deploy.jsonc','utf8');for(const route of ['shipping-and-returns','shawnwarnerart','sitemap.xml','order-confirmation'])assert.ok(config.includes('www.themanapocket.com/'+route+'*'));
@@ -86,4 +87,36 @@ console.log('Art page remarque requests passed');
  new Function(js);
  assert.match(js, /itemId:qItem/);
  console.log('Blank quote button and pop-up: passed');
+}
+
+// Presale ratio covers get their own home page row and a page that lists them all (store, 2027-01-01).
+{
+ const { presaleComics, presaleComicsBody } = await import('../scripts/storefront-help.mjs');
+ const items=[{id:'b',name:'Later',price:20,presaleShipsLater:true,onSaleDate:'2027-03-04'},{id:'a',name:'Sooner 1:25',price:40,presaleShipsLater:true,onSaleDate:'2027-01-14'},{id:'c',name:'In stock',price:5}];
+ assert.deepEqual(presaleComics(items).map(i=>i.id),['a','b']);
+ const html=presaleComicsBody(items,String,i=>'/item/'+i.id);
+ assert.match(html,/href="\/item\/a"[\s\S]*Releases 1\/14\/2027[\s\S]*href="\/item\/b"/);
+ assert.doesNotMatch(html,/In stock/);
+ const w=fs.readFileSync(new URL('../cloudflare-worker-full.js',import.meta.url),'utf8');
+ assert.match(w,/'\/public\/storefront\/presale-showcase'[\s\S]{0,1500}presaleComics\(/);
+ console.log('Presale comics row and page: passed');
+}
+
+// Shawn Warner add-ons per item (dashboard): a paid signature in the cart and a remarque request form.
+{
+ const { productShoppingParts } = await import('../scripts/product-shopping.mjs');
+ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const on=productShoppingParts({id:'x1',name:'Dougvana Poster',price:15,quantity:3,signAddonPrice:10,remarqueRequests:true},true,esc);
+ assert.match(on.buy,/id="mp-product-sign" data-addon="10.00"/);
+ assert.match(on.buy,/id="mp-product-remarque"/);
+ new Function(on.script.slice(8,-9));
+ const off=productShoppingParts({id:'x2',name:'Plain',price:5,quantity:1},true,esc);
+ assert.doesNotMatch(off.buy,/mp-product-sign|mp-product-remarque"/);
+ const w=fs.readFileSync(new URL('../cloudflare-worker-full.js',import.meta.url),'utf8');
+ assert.match(w,/req\.signed === true \? signAddon : 0/);
+ assert.match(w,/SIGNED by Shawn Warner/);
+ const d=fs.readFileSync(new URL('../scripts/dashboard-app.js',import.meta.url),'utf8');
+ assert.match(d,/\['signAddonPrice',0,'num'\], \['remarqueRequests',false,'bool'\]/);
+ assert.ok(fs.readFileSync(new URL('../dashboard.html',import.meta.url),'utf8').includes('id="edit-sign-addon"'));
+ console.log('Signature and remarque add-ons: passed');
 }
