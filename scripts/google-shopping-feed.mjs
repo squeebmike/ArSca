@@ -87,13 +87,41 @@ export function feedEntry(item, { itemSlug, available = true } = {}) {
   return `<item>${tags.map(([k, v]) => `<${k}>${xml(v)}</${k}>`).join('')}</item>`;
 }
 
-export function googleShoppingFeed(items = [], { itemSlug, isAvailable = () => true } = {}) {
+// A ratio cover open for preorder on the FOC wall (ratioPreorderFeedItems in foc-preorders.mjs): sold as a
+// preorder that ships on its release date, new, linking to the cover's own /preorder page.
+export function preorderFeedEntry(p) {
+  if (!p || !p.id || !p.title) return null;
+  const price = Number(p.price), link = httpsUrl(p.link), image = httpsUrl(p.image), releaseDate = ymd(p.onSaleDate);
+  if (!(Number.isFinite(price) && price > 0) || !link || !image || !releaseDate) return null;
+  const tags = [
+    ['g:id', String(p.id).slice(0, 50)],
+    ['g:title', clip(p.title, 150)],
+    ['g:description', clip([p.title + '.', p.description || '', 'Preorder: ships when the book comes out.'].filter(Boolean).join(' '), 5000)],
+    ['g:link', link],
+    ['g:image_link', image],
+    ['g:availability', 'preorder'],
+    ['g:availability_date', releaseDate + 'T00:00:00-08:00'],
+    ['g:price', price.toFixed(2) + ' USD'],
+    ['g:condition', 'new'],
+    ...(p.publisher ? [['g:brand', clip(p.publisher, 70)]] : []),
+    ['g:identifier_exists', 'no'],
+    ['g:product_type', 'Comics > Ratio variant preorders'],
+  ];
+  return `<item>${tags.map(([k, v]) => `<${k}>${xml(v)}</${k}>`).join('')}</item>`;
+}
+
+export function googleShoppingFeed(items = [], { itemSlug, isAvailable = () => true, preorders = [] } = {}) {
   const seen = new Set();
   const entries = [];
   for (const item of items) {
     if (!item || seen.has(item.id)) continue;
     const entry = feedEntry(item, { itemSlug, available: isAvailable(item) });
     if (entry) { seen.add(item.id); entries.push(entry); }
+  }
+  for (const p of preorders || []) {
+    if (!p || seen.has(p.id)) continue;
+    const entry = preorderFeedEntry(p);
+    if (entry) { seen.add(p.id); entries.push(entry); }
   }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>The Mana Pocket</title><link>${SITE}</link><description>Comics, trading cards and collectibles from The Mana Pocket</description>${entries.join('')}</channel></rss>`;
 }

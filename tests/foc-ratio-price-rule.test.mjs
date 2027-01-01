@@ -15,3 +15,19 @@ assert.match(src, /incentiveReady = !!row\.is_incentive && customerPriceCents > 
 assert.match(src, /const unitPriceCents = preorderPriceCents\(sku\);/);
 assert.match(src, /sku\.is_incentive && Number\(sku\.secured_quantity \|\| 0\) > 0 && Number\(sku\.secured_quantity/);
 console.log('FOC ratio price rule: passed');
+
+// Priced ratio preorders go in the Google Merchant feed as preorders linking to their /preorder page.
+{
+  const { preorderFeedEntry, googleShoppingFeed } = await import('../scripts/google-shopping-feed.mjs');
+  const p = { id:'foc-abc', title:'DAREDEVIL #11 CVR C 1:25 RATIO VAR', link:'https://www.themanapocket.com/preorder/abc/daredevil-11', image:'https://example.com/c.jpg', price:34.99, onSaleDate:'2027-02-10', publisher:'Marvel' };
+  const e = preorderFeedEntry(p);
+  assert.match(e, /<g:availability>preorder<\/g:availability><g:availability_date>2027-02-10T00:00:00-08:00<\/g:availability_date><g:price>34\.99 USD<\/g:price>/);
+  assert.match(e, /<g:link>https:\/\/www\.themanapocket\.com\/preorder\/abc\/daredevil-11<\/g:link>/);
+  assert.equal(preorderFeedEntry({ ...p, image:'' }), null);
+  assert.equal(preorderFeedEntry({ ...p, onSaleDate:'' }), null);
+  assert.match(googleShoppingFeed([], { preorders:[p] }), /<g:id>foc-abc<\/g:id>/);
+  const w = fs.readFileSync(new URL('../cloudflare-worker-full.js', import.meta.url), 'utf8');
+  assert.match(w, /googleShoppingFeed\(feedItems, \{ itemSlug: itemDetailSlug, isAvailable: isStorefrontItemAvailable, preorders \}\)/);
+  assert.match(src, /export async function ratioPreorderFeedItems\(env, deps\)/);
+  console.log('Ratio preorders in the Google feed: passed');
+}

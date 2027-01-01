@@ -972,6 +972,49 @@ async function preorderDetailPage(env, deps, skuId, providedSlug) {
   return new Response(html, { status:200, headers:{ 'Content-Type':'text/html;charset=UTF-8', 'Cache-Control':'public, max-age=300' } });
 }
 
+// Google Merchant feed rows for ratio covers a customer can preorder right now (store, 2027-01-01: "make sure they
+// show as Google merchant items for sale"): open week, before the cutoff, priced above cover, and not past the copies
+// the store secured. Each links to the cover's own /preorder page.
+export async function ratioPreorderFeedItems(env, deps) {
+  const db = preorderSeoDb(env, deps);
+  const store = encodeURIComponent(deps.publicStoreId);
+  const { data:cycles } = await db(`foc_cycles?store_id=eq.${store}&status=eq.open&customer_cutoff_at=gt.${encodeURIComponent(new Date().toISOString())}&select=id&limit=200`);
+  const cycleIds = (cycles || []).map(c => c.id);
+  if (!cycleIds.length) return [];
+  const rows = [];
+  for (let i = 0; i < cycleIds.length; i += 50) {
+    const { data } = await db(`comic_skus?cycle_id=${inFilter(cycleIds.slice(i, i + 50))}&store_id=eq.${store}&customer_enabled=eq.true&is_incentive=eq.true&customer_price_cents=gt.0&select=id,cycle_id,family_id,title,variant_label,cover_image_url,publisher,description,on_sale_date,msrp_cents,customer_price_cents,secured_quantity,is_incentive,flags&limit=5000`);
+    rows.push(...(data || []).filter(row => preorderPriceCents(row) > 0));
+  }
+  if (!rows.length) return [];
+  const capped = rows.filter(row => Number(row.secured_quantity || 0) > 0);
+  const orderedByCycle = new Map();
+  for (const cycleId of new Set(capped.map(row => row.cycle_id))) orderedByCycle.set(cycleId, await orderedQtyBySku(db, cycleId));
+  const live = rows.filter(row => !(Number(row.secured_quantity || 0) > 0) || Number(row.secured_quantity) > (orderedByCycle.get(row.cycle_id)?.get(row.id) || 0));
+  const familyIds = [...new Set(live.map(row => row.family_id).filter(Boolean))];
+  const familyById = {};
+  for (let start = 0; start < familyIds.length; start += 100) {
+    const { data:familyRows } = await db(`comic_title_families?id=${inFilter(familyIds.slice(start, start + 100))}&select=id,series_name,title,issue_number`);
+    (familyRows || []).forEach(row => { familyById[row.id] = row; });
+  }
+  return live.map(row => {
+    const family = familyById[row.family_id];
+    const seriesName = text(family?.series_name, 300) || text(family?.title, 800) || text(row.title, 800);
+    const issueNumber = family?.issue_number || '';
+    const name = seriesName + (issueNumber ? ' #' + issueNumber : '') + ' · ' + (withRatioWord(text(row.variant_label,300)) || 'Cover A');
+    return {
+      id:'foc-' + row.id,
+      title:withRatioWord(text(row.title, 800)) || name,
+      link:`https://www.themanapocket.com/preorder/${encodeURIComponent(row.id)}/${preorderDetailSlug(name, deps)}`,
+      image:row.cover_image_url || '',
+      price:preorderPriceCents(row) / 100,
+      onSaleDate:row.on_sale_date || '',
+      publisher:text(row.publisher, 300),
+      description:text(String(row.description || '').replace(/<[^>]*>/g, ' '), 4000),
+    };
+  });
+}
+
 // GET /sitemap-preorders.xml -- every currently customer-visible comic
 // preorder's /preorder/{id}/{slug} URL, same reasoning as /sitemap-books.xml
 // and /sitemap-items.xml: Google can't discover a page it has no link to,

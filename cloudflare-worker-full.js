@@ -67,7 +67,7 @@ import { storeOrganization, productFacts, productCondition, productHeading, rend
 // the Worker -- reused here instead of duplicating checklist-parsing logic.
 import { buildChecklistIndex, parseChecklistText, sha1Hex, slugify } from './scripts/topps-checklist-parser.js';
 import { planBundleStockLinks } from './scripts/foc-bundle-stock.mjs';
-import { handleFocRequest, syncFocStripeEvent, shippingSettings, priceWatchSuggest, runScheduledStockHealth, withRatioWord, parseMyEbaySellingActive, ebayItemFromGetItem, uniqueCoverLabels, coverLabelFromTitle, pullListNeeds, coverMarketQuery, summarizeCoverMarket, coverMarketListings, priceWatchFlag, focDigestEmail, isPullListCover, ebayQtyOffDashboard } from './scripts/foc-preorders.mjs';
+import { handleFocRequest, syncFocStripeEvent, shippingSettings, priceWatchSuggest, runScheduledStockHealth, withRatioWord, parseMyEbaySellingActive, ebayItemFromGetItem, uniqueCoverLabels, coverLabelFromTitle, pullListNeeds, coverMarketQuery, summarizeCoverMarket, coverMarketListings, priceWatchFlag, focDigestEmail, isPullListCover, ebayQtyOffDashboard, ratioPreorderFeedItems } from './scripts/foc-preorders.mjs';
 import { handleOrdersBoard, handleOrderMarkShipped } from './scripts/orders-board.mjs';
 import { handleWhatnotWebhook, handleWhatnotStatus, whatnotStoreId } from './scripts/whatnot-api.mjs';
 import { syncWhatnotShowEvents } from './scripts/whatnot-show-events.mjs';
@@ -10037,14 +10037,16 @@ async function routeRequest(request, env, ctx) {
     // GOOGLE SHOPPING (scripts/google-shopping-feed.mjs): the product feed the
     // store registers once in Google Merchant Center for free Shopping listings.
     if (url.pathname === '/feeds/google-shopping.xml' && request.method === 'GET') {
-      const cacheKey = new Request(url.origin + url.pathname + '?shipping=v5', { method:'GET' });
+      const cacheKey = new Request(url.origin + url.pathname + '?shipping=v5&preorders=v1', { method:'GET' });
       const cached = await caches.default.match(cacheKey);
       if (cached) return cached;
       if (!(env.SUPABASE_URL && (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_KEY))) return new Response('Storefront service unavailable', { status: 503 });
       const allListable = await fetchAllListableStorefrontItemsCached(env, ctx);
       // Only what we can actually fulfill: no supplier items on old stock data, no past-due presales.
       const feedItems = allListable.filter(item => !(item.dropship && !supplierFresh(item.supplierCheckedAt)) && !item.awaitingReceipt);
-      const response = new Response(googleShoppingFeed(feedItems, { itemSlug: itemDetailSlug, isAvailable: isStorefrontItemAvailable }), { headers: { 'Content-Type': 'application/xml;charset=UTF-8' } });
+      // Ratio covers open for preorder (priced above cover) go in too; if that lookup fails the shop items still publish.
+      const preorders = typeof ratioPreorderFeedItems === 'function' ? await ratioPreorderFeedItems(env, { supabaseAdminFetch, mtgSlugify, publicStoreId: ITEM_DETAIL_STORE_ID }).catch(error => { console.error('Google feed: ratio preorders unavailable', error); return []; }) : [];
+      const response = new Response(googleShoppingFeed(feedItems, { itemSlug: itemDetailSlug, isAvailable: isStorefrontItemAvailable, preorders }), { headers: { 'Content-Type': 'application/xml;charset=UTF-8' } });
       response.headers.set('Cache-Control', 'public, max-age=3600');
       ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
       return response;
