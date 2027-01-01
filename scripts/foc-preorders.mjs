@@ -711,10 +711,22 @@ export function ratioRequestLinks(name, pageUrl) {
   };
 }
 
+// What a website customer pays for a cover, or 0 when it can't be preordered yet (store, 2027-01-01: "They should
+// if I have a price over cover on it. Means I added a price. Foils are fine at cover or if I put in a price"):
+// a ratio cover sells only once its price is above cover; a foil sells at the price set, else at cover; any other
+// cover sells at its set price.
+export function preorderPriceCents(row) {
+  const price = Number(row?.customer_price_cents || 0), cover = Number(row?.msrp_cents || 0);
+  if (row?.is_incentive) return price > cover && price > 0 ? price : 0;
+  if (price > 0) return price;
+  return row?.flags?.foil === true && cover > 0 ? cover : 0;
+}
+
 function publicSku(row, customerQty = 0, afterFocCopies = null) {
   const securedRemaining = row.is_incentive ? Math.max(0, Number(row.secured_quantity || 0) - customerQty) : null;
-  const customerPriceCents = Number(row.customer_price_cents || 0);
-  const incentiveReady = !!row.is_incentive && securedRemaining > 0 && customerPriceCents > 0;
+  const customerPriceCents = preorderPriceCents(row);
+  // A priced ratio cover can be preordered before the store secures copies; once copies are secured, those are the cap.
+  const incentiveReady = !!row.is_incentive && customerPriceCents > 0 && (!(Number(row.secured_quantity || 0) > 0) || securedRemaining > 0);
   const priceRequired = customerPriceCents <= 0;
   const afterFoc = afterFocCopies !== null && afterFocCopies !== undefined ? {
     afterFoc:true, afterFocLeft:Number(afterFocCopies) || 0,
@@ -1240,7 +1252,7 @@ async function buildCycleCatalog(db, cycle, includeAdmin = false, env, deps, sto
     }
   }
   const ebaySafeBusinessDays = includeAdmin && env && deps ? await deps.getEbayPresaleSafeBusinessDays(env, storeId) : 35;
-  const ebayOffers = await ratioShopCopies(db, cycle.store_id || storeId, (skuRows || []).filter(row => row.is_incentive && !(Number(row.customer_price_cents) > 0)).map(row => row.id), env?.EBAY_PARTNER_CAMPAIGN_ID);
+  const ebayOffers = await ratioShopCopies(db, cycle.store_id || storeId, (skuRows || []).filter(row => row.is_incentive && !(preorderPriceCents(row) > 0)).map(row => row.id), env?.EBAY_PARTNER_CAMPAIGN_ID);
   const byFamily = new Map((families || []).map(family => [family.id, {
     id:family.id,
     distributorFamilyId:family.distributor_family_id,
@@ -1754,14 +1766,14 @@ async function preorderCheckout(request, env, deps) {
   for (const requestedItem of requested) {
     const sku = skuRows.find(row => row.id === requestedItem.skuId);
     const quantity = Math.max(1, Math.min(50, Number(requestedItem.quantity || 1)));
-    const unitPriceCents = Number(sku.customer_price_cents || 0);
+    const unitPriceCents = preorderPriceCents(sku);
     if (unitPriceCents <= 0) return deps.json({ ok:false, error:`${sku.title} ${sku.variant_label || ''} needs a confirmed selling price before checkout` }, 409);
     if (unitPriceCents < 50) return deps.json({ ok:false, error:`${sku.title} does not have a valid customer price yet` }, 409);
     if (afterFocCopies) {
       const left = afterFocCopies.get(sku.id) || 0;
       const name = `${sku.title} ${sku.variant_label || ''}`.trim();
       if (quantity > left) return deps.json({ ok:false, error:left > 0 ? `Only ${left} ${left === 1 ? 'copy' : 'copies'} of ${name} left -- lower the quantity and try again` : `${name} is sold out -- every copy we ordered is spoken for`, skuId:sku.id, left }, 409);
-    } else if (sku.is_incentive && Number(sku.secured_quantity || 0) < (existingQty.get(sku.id) || 0) + quantity) return deps.json({ ok:false, error:`${sku.title} ${sku.variant_label || ''} is waitlist-only until the store secures more copies` }, 409);
+    } else if (sku.is_incentive && Number(sku.secured_quantity || 0) > 0 && Number(sku.secured_quantity || 0) < (existingQty.get(sku.id) || 0) + quantity) return deps.json({ ok:false, error:`${sku.title} ${sku.variant_label || ''} is waitlist-only until the store secures more copies` }, 409);
     subtotalCents += unitPriceCents * quantity;
     totalQuantity += quantity;
     lines.push({ sku, quantity, unitPriceCents });
