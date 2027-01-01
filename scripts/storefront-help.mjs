@@ -20,13 +20,6 @@ export const isCommissionBlank=i=>/\bblank\b/i.test(String(i?.name||''));
 export const commissionBlanks=items=>(items||[]).filter(i=>isCommissionBlank(i)&&Number(i.quantity)>0&&String(i.inventoryStatus||'').toLowerCase()==='in_stock'&&!/pre-?sale|pre-?order/i.test(String(i.name||'')));
 // Presale ratio covers we're selling ahead of release (data.presaleShipsLater): soonest release first.
 export const presaleComics=items=>(items||[]).filter(i=>i&&i.presaleShipsLater===true&&Number(i.price)>0).sort((a,b)=>String(a.onSaleDate||'9999').localeCompare(String(b.onSaleDate||'9999'))||String(a.name||'').localeCompare(String(b.name||'')));
-export function presaleComicsBody(items, esc, itemUrl) {
- const list=presaleComics(items);
- const when=d=>{const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?'Releases '+Number(m[2])+'/'+Number(m[3])+'/'+m[1]:'Ships when it arrives';};
- return `<div class="mp-crumb"><a href="/">Home</a> / Presale comics</div><h1>Presale comics &amp; ratio covers</h1><p class="mp-sub">Ratio variants and hard-to-get covers you can lock in now. Each one ships (or is ready for pickup) when the book arrives from the distributor.</p>`+
-  (list.length?`<div class="mp-grid">${list.map(i=>`<a class="mp-card" href="${esc(itemUrl(i))}">${i.image?`<img src="${esc(i.image)}" alt="${esc(i.name)}" loading="lazy" style="aspect-ratio:2/3;object-fit:contain">`:''}<div class="mp-card-body"><div class="mp-card-name">${esc(i.name)}</div><div class="mp-card-price">$${Number(i.price).toFixed(2)}</div><div style="font-size:12px;opacity:.75;margin-top:4px">${esc(when(i.onSaleDate))}</div></div></a>`).join('')}</div>`:'<p>No presale covers are up right now. <a href="/preorders">See comic preorders →</a></p>')+
-  '<p style="margin-top:24px"><a href="/preorders">Comic preorders</a> · <a href="/shop">Browse the shop</a></p>';
-}
 export const artPrints=items=>(items||[]).filter(i=>/\b(?:artwork|art print|poster|original art)\b/i.test([i.category,i.productType,i.configuration].join(' ')));
 export const ART_FEATURES=[{key:'black-caesar-2',title:'Black Caesar #2 · Shawn Warner cover'},{key:'bv-valentine-special',title:'BV Valentine Special · Shawn Warner cover',remarque:true}];
 export function artGalleryBody(items, esc, itemUrl, studioItems=[]) {
