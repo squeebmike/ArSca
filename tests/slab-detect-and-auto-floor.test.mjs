@@ -136,7 +136,7 @@ assert.ok(fnSrc('inventorySellSuggestedPrice').includes(floorLine));
   assert.equal(list({ base: 3, autoFloor: 4, minPrice: 7 }), 7);
 }
 assert.ok(fnSrc('computeEbayListingFields').includes('const price = Math.max(Number(item.market || item.salePrice || 0), inventoryFloorPrice(item));'), 'eBay never lists under it');
-assert.ok(worker.includes('const unitPrice = Math.max(checkoutBase, Number(d.minPrice || 0) || 0, Number(d.autoFloor || 0) || 0) + (Number(d.signature_value || 0) || 0);'), 'checkout');
+assert.ok(worker.includes('const unitPrice = Math.max(checkoutBase, Number(d.minPrice || 0) || 0, Number(d.autoFloor || 0) || 0) + (Number(d.signature_value || 0) || 0) + (req.signed === true ? signAddon : 0);'), 'checkout');
 assert.ok(worker.includes('price: Math.max(rowBase, Number(d.minPrice || 0) || 0, Number(d.autoFloor || 0) || 0) + rowSignatureValue,'), 'shop');
 assert.ok(JSON.parse(worker.match(/const STOREFRONT_DATA_KEYS=(\[[^\]]+\])/)[1]).includes('autoFloor'), 'the shop reads it');
 // Stamped on new items, again when cost/category/name changes, and kept on every save.

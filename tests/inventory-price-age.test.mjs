@@ -16,7 +16,7 @@ vm.runInNewContext(['const PRICE_OLD_DAYS = 30;', 'function inventoryMarketPrice
 const { inventoryPriceAgeLabel: label, inventoryPriceIsOld: old, inventoryPriceAgeColor: color } = ctx.api;
 const ago = d => new Date(Date.now() - d * 86400000).toISOString();
 const fresh = { market: 10, category: 'Pokemon TCG', priceUpdatedAt: ago(8) };
-assert.match(label(fresh), /^price as of [A-Z][a-z]{2} \d{1,2} \(8 days\)$/);
+assert.match(label(fresh), /^price as of [A-Z][a-z]{2} \d{1,2}(?:, \d{4})? \(8 days\)$/);
 assert.equal(color(fresh), 'var(--dim)');
 assert.equal(old(fresh), false);
 assert.match(label({ market: 10, pokemonPriceTrackerLastUpdated: ago(0) }), /\(today\)$/);
