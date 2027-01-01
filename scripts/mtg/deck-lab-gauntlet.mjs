@@ -60,14 +60,14 @@ export const gauntletStyles = String.raw`
 .dl-gaunt-table th,.dl-gaunt-table td{padding:8px 6px;border-bottom:1px solid #23343e;text-align:left;vertical-align:middle}
 .dl-gaunt-table td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dl-gaunt-meter{height:8px;border-radius:4px;background:#253742;overflow:hidden;min-width:60px}
-.dl-gaunt-meter i{display:block;height:100%;border-radius:4px;background:#6fc3ba;transition:width .5s ease}
-.dl-gaunt-meter i.bad{background:#f17f8f}.dl-gaunt-meter i.mid{background:#efc379}
-.dl-gaunt-row.running td{opacity:.7}.dl-gaunt-row.running td:first-child::after{content:' · playing…';color:#efc379;font-size:12px}
+.dl-gaunt-meter i{display:block;height:100%;border-radius:4px;background:var(--wo-accent,#6fc3ba);transition:width .5s ease}
+.dl-gaunt-meter i.bad{background:#f17f8f}.dl-gaunt-meter i.mid{background:var(--wo-button,#efc379)}
+.dl-gaunt-row.running td{opacity:.7}.dl-gaunt-row.running td:first-child::after{content:' · playing…';color:var(--wo-button,#efc379);font-size:12px}
 .dl-gaunt-why{display:grid;gap:8px;margin-top:12px}
-.dl-gaunt-why div{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:#101d26;border:1px solid #2c3f4a;font-size:14px}
-.dl-gaunt-why small{display:block;color:#9fb0b8}
+.dl-gaunt-why div{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--wo-surface,#101d26);border:1px solid var(--wo-border,#2c3f4a);font-size:14px}
+.dl-gaunt-why small{display:block;color:var(--wo-text-sub,#9fb0b8)}
 .dl-gaunt-head{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:12px}
-.dl-gaunt-head div{background:#101d26;border:1px solid #33454f;border-radius:10px;padding:8px 10px}.dl-gaunt-head b{display:block;font-size:20px}
+.dl-gaunt-head div{background:var(--wo-surface,#101d26);border:1px solid var(--wo-border,#33454f);border-radius:10px;padding:8px 10px}.dl-gaunt-head b{display:block;font-size:20px}
 .dl-gaunt-tag{font-size:11px;padding:1px 6px;border-radius:999px;border:1px solid #6b4f7a;margin-left:6px;color:#d9c2e6}
 `;
 

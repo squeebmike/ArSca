@@ -81,19 +81,19 @@ export function pickLadderBoard(rows) {
 
 export const ghostStyles = String.raw`
 .dl-ghosts{margin-top:16px}.dl-ghost-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin:10px 0}
-.dl-gdeck{position:relative;padding:12px;border-radius:14px;background:linear-gradient(160deg,#16222d,#101a22);border:1px solid #33454f;overflow:hidden}
+.dl-gdeck{position:relative;padding:12px;border-radius:14px;background:linear-gradient(160deg,#16222d,#101a22);border:1px solid var(--wo-border,#33454f);overflow:hidden}
 .dl-gdeck::before{content:'';position:absolute;inset:-40% -20% auto auto;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(159,199,234,.18),transparent 70%);pointer-events:none;animation:dl-ghost-float 6s ease-in-out infinite}
 @keyframes dl-ghost-float{0%,100%{transform:translateY(0)}50%{transform:translateY(14px)}}
-.dl-gdeck>*{position:relative}.dl-gdeck h3{margin:0;font-size:16px}.dl-gdeck p{margin:2px 0 8px;font-size:12px;color:#9fb0b8}
+.dl-gdeck>*{position:relative}.dl-gdeck h3{margin:0;font-size:16px}.dl-gdeck p{margin:2px 0 8px;font-size:12px;color:var(--wo-text-sub,#9fb0b8)}
 .dl-gdeck .dl-actions{margin:0}.dl-gdeck button{min-height:38px;font-size:13px;padding:4px 10px}
-.dl-gdeck.champ{border-color:#efc379;box-shadow:0 0 0 2px rgba(239,195,121,.25)}.dl-gdeck.champ h3::before{content:'👑 ';}
+.dl-gdeck.champ{border-color:var(--wo-button,#efc379);box-shadow:0 0 0 2px rgba(239,195,121,.25)}.dl-gdeck.champ h3::before{content:'👑 ';}
 .dl-ghost-share{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;margin-top:8px}
 .dl-ladder{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
 .dl-ladder th,.dl-ladder td{padding:7px 6px;border-bottom:1px solid #23343e;text-align:left}.dl-ladder td.n{text-align:right;font-variant-numeric:tabular-nums}
 .dl-ladder tr.top td{color:#f3d79f;font-weight:700}.dl-ladder tr.mine td{background:rgba(111,195,186,.08)}
 .dl-week{margin:12px 0;padding:12px;border-radius:14px;background:linear-gradient(160deg,#1d2a1f,#111c16);border:1px solid #3d5a43}
 .dl-week h3{margin:0 0 4px;font-size:17px}.dl-week ol{margin:8px 0 0;padding-left:22px}.dl-week li{padding:3px 0}.dl-week li:first-child{color:#f3d79f;font-weight:700}
-.dl-week .dl-past{margin-top:10px;font-size:13px;color:#9fb0b8}
+.dl-week .dl-past{margin-top:10px;font-size:13px;color:var(--wo-text-sub,#9fb0b8)}
 @media(max-width:640px){.dl-ghost-share{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.dl-gdeck::before{animation:none}}
 `;

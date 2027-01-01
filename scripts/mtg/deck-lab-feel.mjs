@@ -24,7 +24,7 @@ export const feelStyles = `
 .dl-zones header strong{flex:1 1 100%;font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #dl-zones-close{margin-left:auto}
 .dl-zones header button{min-height:40px;padding:6px 12px}
-.dl-zones header button[aria-pressed="true"]{background:#efc379;color:#11181d;border-color:#efc379}
+.dl-zones header button[aria-pressed="true"]{background:var(--wo-button,#efc379);color:#11181d;border-color:var(--wo-button,#efc379)}
 .dl-zone-strip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 14px 10px;min-height:120px;align-items:flex-start}
 .dl-zone-strip button{flex:0 0 auto;width:min(62vw,250px,calc((92dvh - 130px) * .714));aspect-ratio:5/7;padding:0;border-radius:4.5%;overflow:hidden;scroll-snap-align:center;background:#1d2c35;border:1px solid #48636a;position:relative}
 .dl-zone-strip button img{width:100%;height:100%;object-fit:cover;display:block}

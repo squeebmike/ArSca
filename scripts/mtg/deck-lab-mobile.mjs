@@ -13,10 +13,10 @@
 //  5. Online Commander rooms seat 3, 4, 5, 6 or 8 (see ROOM_SEATS in deck-lab-room-model.mjs).
 
 export const mobileStyles = String.raw`
-.dl-more{position:relative;display:none}.dl-more>summary{list-style:none;cursor:pointer;min-height:44px;min-width:44px;display:flex;align-items:center;gap:6px;padding:0 12px;border:1px solid #627681;border-radius:10px;background:#20323e;color:#fff;font-size:14px;font-weight:650}.dl-more>summary::-webkit-details-marker{display:none}
-.dl-more[open]>summary{background:#2c4655}.dl-more-list{position:absolute;left:0;top:calc(100% + 6px);z-index:40;display:grid;gap:6px;min-width:230px;padding:10px;background:#142a35;border:1px solid #66858c;border-radius:12px;box-shadow:0 14px 30px #000a}.dl-more-list button{width:100%;text-align:left;min-height:44px!important;font-size:14px!important;padding:8px 12px!important}.dl-more-list .dl-toggles{flex-direction:column;align-items:flex-start;gap:4px;padding-top:4px;border-top:1px solid #36505c}.dl-more-list .dl-toggles label{min-height:44px}
+.dl-more{position:relative;display:none}.dl-more>summary{list-style:none;cursor:pointer;min-height:44px;min-width:44px;display:flex;align-items:center;gap:6px;padding:0 12px;border:1px solid var(--wo-border-strong,#627681);border-radius:10px;background:var(--wo-surface-alt,#20323e);color:#fff;font-size:14px;font-weight:650}.dl-more>summary::-webkit-details-marker{display:none}
+.dl-more[open]>summary{background:#2c4655}.dl-more-list{position:absolute;left:0;top:calc(100% + 6px);z-index:40;display:grid;gap:6px;min-width:230px;padding:10px;background:var(--wo-surface,#142a35);border:1px solid #66858c;border-radius:12px;box-shadow:0 14px 30px #000a}.dl-more-list button{width:100%;text-align:left;min-height:44px!important;font-size:14px!important;padding:8px 12px!important}.dl-more-list .dl-toggles{flex-direction:column;align-items:flex-start;gap:4px;padding-top:4px;border-top:1px solid #36505c}.dl-more-list .dl-toggles label{min-height:44px}
 #deck-lab #dl-end{border-color:#c96b5c;color:#ffd9d2}.dl-more-list #dl-end{font-weight:700}
-#deck-lab .dl-end-sheet{max-width:min(92vw,420px);padding:20px;border:1px solid #66858c;border-radius:16px;background:#142a35;color:#eef4f5;box-shadow:0 20px 50px #000c}
+#deck-lab .dl-end-sheet{max-width:min(92vw,420px);padding:20px;border:1px solid #66858c;border-radius:16px;background:var(--wo-surface,#142a35);color:#eef4f5;box-shadow:0 20px 50px #000c}
 #deck-lab .dl-end-sheet::backdrop{background:#000a}
 #deck-lab .dl-end-sheet h2{margin:0 0 6px;font-size:20px}#deck-lab .dl-end-sheet p{margin:0 0 14px;color:#c9d6dc;line-height:1.4}
 #deck-lab .dl-end-choices{display:grid;gap:8px}#deck-lab .dl-end-choices button{min-height:48px;font-size:16px;width:100%}
@@ -25,7 +25,7 @@ export const mobileStyles = String.raw`
 .dl-seatpick{position:relative;z-index:30;min-width:0;max-width:100%}.dl-pod-seat .dl-side-header>div:first-child{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}.dl-seatpick-btn{width:100%;display:flex!important;align-items:center;gap:10px;min-height:44px!important;padding:4px 12px 4px 6px!important;text-align:left;background:#14252e!important;border-color:#5d7a86!important;border-radius:10px!important}
 .dl-seatpick-btn .dl-sp-label{color:#9eafb9;font-size:12px;white-space:nowrap}.dl-seatpick-btn .dl-sp-name{font-weight:750;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}.dl-seatpick-btn .dl-sp-chev{font-size:18px;line-height:1;transition:transform .15s}.dl-seatpick[data-open="true"] .dl-sp-chev{transform:rotate(180deg)}
 .dl-sp-thumb{flex:0 0 auto;width:30px;height:42px;border-radius:4px;object-fit:cover;background:linear-gradient(160deg,#3b5867,#1a2c36);border:1px solid #4d6874;display:block}.dl-sp-life{font-weight:800;color:#f2cf88;font-size:14px;white-space:nowrap}
-.dl-seatpick-list{position:fixed;z-index:70;margin:0;padding:4px 0;list-style:none;background:#f7f9fa;color:#17232d;border-radius:12px;box-shadow:0 16px 36px #000b;max-height:min(70dvh,480px);overflow:auto}
+.dl-seatpick-list{position:fixed;z-index:70;margin:0;padding:4px 0;list-style:none;background:#f7f9fa;color:var(--wo-on-button,#17232d);border-radius:12px;box-shadow:0 16px 36px #000b;max-height:min(70dvh,480px);overflow:auto}
 .dl-seatpick-list li{display:flex;align-items:center;gap:14px;min-height:56px;padding:6px 16px 6px 12px;cursor:pointer}.dl-seatpick-list li[aria-selected="true"]{background:#e9eef1}.dl-seatpick-list li:hover,.dl-seatpick-list li:focus-visible{background:#dde5ea;outline:none}
 .dl-seatpick-list .dl-sp-thumb{width:40px;height:56px;border-color:#c8d3da}.dl-seatpick-list .dl-sp-text{flex:1;min-width:0}.dl-seatpick-list .dl-sp-text b{display:block;font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dl-seatpick-list .dl-sp-text small{display:block;font-size:13px;color:#4f6370}
 .dl-seatpick-list .dl-sp-check{width:22px;font-size:20px;text-align:center}.dl-sp-target{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:10px;background:#c2542f;color:#fff;font-size:11px;font-weight:750;vertical-align:middle}.dl-sp-out{opacity:.55}
@@ -57,7 +57,7 @@ export const mobileStyles = String.raw`
  #deck-lab.dl-playing .dl-lands [data-mana^="G"]{--land:#55b874;border-color:#3f8b58!important}
  #deck-lab.dl-playing .dl-lands [data-tapped="true"]{opacity:.42;border-style:dashed!important}
  #deck-lab.dl-playing .dl-lands [data-tapped="true"] .dl-caption::after{content:' ⤵';font-weight:400}
- #deck-lab.dl-playing .dl-lands [data-payment="true"]{border-color:#efc379!important;box-shadow:0 0 0 2px #efc37988}
+ #deck-lab.dl-playing .dl-lands [data-payment="true"]{border-color:var(--wo-button,#efc379)!important;box-shadow:0 0 0 2px #efc37988}
  #deck-lab.dl-playing .dl-lands [data-targetable="true"]{box-shadow:0 0 0 2px #67d6c8}
 }
 @media(max-width:700px) and (orientation:portrait){
