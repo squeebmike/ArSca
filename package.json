@@ -88,7 +88,7 @@
     "test:inventory-device-copy": "node tests/inventory-device-copy.test.mjs",
     "test:dashboard-delta-count-first": "node tests/dashboard-delta-count-first.test.mjs",
     "test:preorder-catalog-shared-cache": "node tests/preorder-catalog-shared-cache.test.mjs",
-    "test:whatnot-sync": "node tests/whatnot-sync.test.mjs",
+    "test:whatnot-sync": "node tests/whatnot-sync.test.mjs && node tests/whatnot-blank-guard.test.mjs",
     "test:whatnot-giveaway-queue": "node tests/whatnot-giveaway-queue.test.mjs",
     "test:whatnot-show-costs": "node tests/whatnot-show-costs.test.mjs",
     "test:whatnot-orders-board": "node tests/whatnot-orders-board.test.mjs",

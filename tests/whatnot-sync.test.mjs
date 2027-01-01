@@ -404,7 +404,7 @@ assert.equal((worker.match(/confirmed_by: auth\.user\.id \|\| null, confirmed_at
 assert.match(worker, /url\.pathname === '\/whatnot\/sync' && request\.method === 'POST'[\s\S]{0,200}\['owner','admin','manager'\]/);
 const app = fs.readFileSync('scripts/dashboard-app.js', 'utf8');
 assert.match(app, /\['sellOnWhatnot', false, 'bool'\],/);
-assert.equal((app.match(/\.\.\.whatnotModePatch\(document\.getElementById\('edit-whatnot-mode'\)\?\.value\),/g) || []).length, 2, 'both edit screens save the Whatnot mode');
+assert.equal((app.match(/\.\.\.whatnotModePatchFor\(document\.getElementById\('edit-whatnot-mode'\)\?\.value, /g) || []).length, 2, 'both edit screens save the Whatnot mode (a blank is kept Off)');
 assert.match(app, /if\(nextData\.sellOnWhatnot === true \|\| item\.sellOnWhatnot === true\) queueWhatnotSync\(\);/);
 assert.match(fs.readFileSync('dashboard.html', 'utf8'), /<select id="edit-whatnot-mode"[^>]*><option value="off">Off<\/option><option value="bin">Buy It Now<\/option><option value="auction">Auction \(show only\)<\/option><\/select>/);
 assert.doesNotMatch(app, /\['whatnotProductId'/, 'Whatnot ids are never saved from the dashboard copy');
