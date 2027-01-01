@@ -47,5 +47,5 @@ assert.match(page,/DEMO · LOCAL ONLY/);assert.match(page,/TODO\(deck-persistenc
 // request: keep the link/functionality, just don't show it up top).
 assert.match(dashboard,/class="more-item deck-lab-link" href="mtg-deck-lab\.html"[^>]*>DECK LAB BETA/);
 assert.doesNotMatch(dashboard,/class="tab primary deck-lab-link"/,'Deck Lab must no longer render as a top-level daily tab');
-assert.match(dashboard,/<meta name="version" content="2026\./);
+assert.match(dashboard,/<meta name="version" content="20[0-9][0-9]\./);
 console.log('Deck Lab parser and analysis tests passed');

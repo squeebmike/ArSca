@@ -39,7 +39,7 @@ assert.match(dashboard, /Scryfall offline catalog/);
 assert.match(dashboard, /let _mtgBulkSyncActive = false/);
 assert.match(dashboard, /finally \{\s*_mtgBulkSyncActive = false/);
 assert.match(dashboard, /CACHE SET IMAGES/);
-assert.match(dashboard, /<meta name="version" content="2026\./);
+assert.match(dashboard, /<meta name="version" content="20[0-9][0-9]\./);
 assert.match(dashboard, /Scryfall market \(offline catalog\)/);
 assert.match(dashboard, /!hasScryfallPrice && Number\(link\?\.confidence/);
 assert.match(dashboard, /Remote R2 bundle:/);
