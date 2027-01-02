@@ -106,5 +106,6 @@
   window.comicProfitLoad = load;
   window.comicProfitFilter = function(f){ state.filter = f; render(); };
   window.comicProfitSearch = function(v){ state.q = String(v || ''); var box = document.getElementById('comic-profit-rows'); if(box) box.innerHTML = rowsHtml(visible()); };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ if(host() && !state.data) render(); }, { once:true }); else if(host()) render();
   window.comicProfitToggle = function(id){ state.open[id] = !state.open[id]; var box = document.getElementById('comic-profit-rows'); if(box) box.innerHTML = rowsHtml(visible()); };
 })();
