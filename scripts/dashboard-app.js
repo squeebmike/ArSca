@@ -19037,6 +19037,7 @@ function switchTab(name, btn){
   if(name === 'whatnot' && window.renderWhatnotBridge) setTimeout(()=>window.renderWhatnotBridge(), 0);
   if(name === 'sales' && window.renderExpensesPanel) setTimeout(()=>window.renderExpensesPanel(), 0);
   if(name === 'reports') setTimeout(ensureReportsPanel, 0);
+  if(name === 'reports') setTimeout(()=>{ if(typeof renderComicProfit === 'function') renderComicProfit(); }, 0);
   if(name === 'phone') setTimeout(ensurePhonePanel, 0);
   if(name === 'backoffice') setTimeout(() => refreshStoreSettingsFromCloud({ force:true, redraw:true }), 0);
   if(name === 'alerts') setTimeout(() => loadStockHealth(false), 0);
