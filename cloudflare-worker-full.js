@@ -31,6 +31,7 @@ import { ebaySearchAffiliateUrl, goLink, handleGo } from './scripts/affiliate-li
 import { handleBookAlertRequest, handleAccountBookAlerts, runBookAlerts } from './scripts/book-alerts.mjs';
 import { isBcwItem, isBcwPublished, catalogSelection, renderBcwCatalog, renderBcwProduct } from './scripts/bcw-storefront.mjs';
 import { handleSupplierOrders } from './scripts/supplier-orders.mjs';
+import { handleComicProfit } from './scripts/comic-profit.mjs';
 import { supplierFresh, dropshipCheckoutBlock, presalePastDue, DROPSHIP_MAX_PER_ORDER } from './scripts/supplier-freshness.mjs';
 import { importDropshipBatch } from './scripts/dropship-import.mjs';
 import { cachedCatalogSitemap } from './scripts/sitemap-cache.mjs';
@@ -8253,6 +8254,11 @@ async function routeRequest(request, env, ctx) {
       const response = mtgHtmlResponse(mtgPageShell({title:'Search All Comics | The Mana Pocket',description:'Search in-stock comics, upcoming covers, and publisher backorders together.',canonicalPath:'/comics/search',bodyHtml:comicSearchShell()}));
       response.headers.set('X-Robots-Tag', 'noindex, follow');
       return response;
+    }
+    // Comic profit by issue + ratio covers still on hand (scripts/comic-profit.mjs). Staff only.
+    if (url.pathname === '/reports/comic-profit') {
+      const profitResponse = await handleComicProfit(request, env, url, { supabaseAdminFetch, requireStoreUser, json });
+      if (profitResponse) return profitResponse;
     }
     // Needs ordering: sold BCW / paid backlist lines not yet ordered from the supplier (scripts/supplier-orders.mjs).
     if (url.pathname.startsWith('/supplier/')) {
