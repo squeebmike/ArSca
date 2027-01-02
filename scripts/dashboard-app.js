@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2027.01.03-barcode-direct-add';
+const APP_VERSION = '2027.01.03-status-restock';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -10209,7 +10209,29 @@ function getLifecycle(id, fallback){
   return map[id] || fallback || 'in_stock';
 }
 
+// Store, 2027-01-02: "I clicked to put this thing in stock, and it doesn't actually look like it's in stock." The
+// status menu only changed a label; a sold item stayed sold underneath. Picking a for-sale status on a sold item now
+// puts it back in stock for real, asking how many are on hand.
+const LIFECYCLE_FOR_SALE = ['in_stock','at_show','hold','listed_online','pulled_ebay','consigned'];
+async function restockSoldItem(item, state){
+  const answer = window.prompt('Put "' + (item.name || 'this item') + '" back in stock. How many do you have?', '1');
+  if(answer === null){ renderAll(); return false; }
+  const qty = Math.max(1, Math.floor(Number(answer) || 0));
+  if(!(Number(answer) >= 1)){ toast_dash('Enter how many you have (1 or more)'); renderAll(); return false; }
+  const updates = { lifecycle:state, status:'in_stock', qty, quantity:qty, soldAt:'', restockedAt:new Date().toISOString(), restockedBy:getAuthSession()?.user?.id || 'local-user' };
+  try {
+    if(item.source === 'built_in') await updateBuiltInInventoryItem(item, updates);
+    else if(!updateUniversalInventoryItem(item.id, updates)) saveInventoryEdit(item, updates);
+  } catch(e) { toast_dash('Could not save: ' + (e.message || e)); renderAll(); return false; }
+  Object.assign(item, updates);
+  const map = getLifecycleMap(); map[item.id] = state; saveLifecycleMap(map, { [item.id]: state });
+  toast_dash('Back in stock: ' + qty + ' × ' + (item.name || 'item'));
+  renderAll();
+  return true;
+}
 function setLifecycle(id, state, silent){
+  const soldItem = !silent && all.find(i => i.id === id && i.status === 'sold');
+  if(soldItem && LIFECYCLE_FOR_SALE.includes(state)) { restockSoldItem(soldItem, state); return; }
   const map = getLifecycleMap();
   if(!silent) pushUndoAction('status change', { type:'local-storage', key:'inventory_lifecycle', value:{...map} });
   map[id] = state;
@@ -18625,7 +18647,7 @@ function renderTable(){
       <td><span class="dot ${ins?'in_stock':'sold'}"></span><span class="nc" title="${i.tcgCardId?'TCG ID: '+i.tcgCardId:''}" onclick="${researchClick}" style="cursor:pointer">${i.name}${i.isRookie?' <span style="color:var(--gold);font-size:8px">RC</span>':''}${i.tcgCardId?'<span style="font-family:monospace;font-size:7px;color:rgba(0,255,179,.4);margin-left:4px">●</span>':''}${i.isBundle?' <span style="color:var(--gold);font-size:8px">🎁 BUNDLE</span>':''}${inventoryLanguageBadgeHtml(i)}${i.whatnotListedAt?` <span style="color:var(--purple);font-size:8px" title="Listed on Whatnot ${escHtml(String(i.whatnotListedAt).slice(0,10))} -- still sellable everywhere">📺 WHATNOT</span>`:''}${whatnotModeChipHtml(i)}</span>${invSyncBadgeHtml(i.id)}<div class="sc2" style="margin:5px 0 0 12px">${escHtml([i.consignorName||i.inventoryOwner||'Store owned',i.inventorySku||i.sku||''].filter(Boolean).join(' · '))}</div>${i.status==='bundled'&&i.bundledIntoName?`<div class="sc2" style="margin-top:5px;color:var(--gold)">🎁 In bundle: ${escHtml(i.bundledIntoName)}</div>`:''}</td>
       <td><span class="sc2">${escHtml([i.set,i.variant].filter(Boolean).join(' · ')||'—')}</span><div class="sc2" style="margin-top:5px">${escHtml([i.year,i.condition,i.location].filter(Boolean).join(' · '))}</div>${comicPeople?`<div class="sc2" style="margin-top:5px;color:var(--purple)">${escHtml(comicPeople)}</div>`:''}</td>
       <td><span class="ct ${cat}">${i.category}</span></td>
-      <td style="text-align:center;font-family:var(--font-mono);font-size:11px;color:${(i.qty||1)>1?'var(--g)':'var(--dim)'}">${inventoryIsDropship(i)?'Supplier':(i.qty||1)}</td>
+      <td style="text-align:center;font-family:var(--font-mono);font-size:11px;color:${(i.qty||1)>1?'var(--g)':'var(--dim)'}">${inventoryIsDropship(i)?'Supplier':i.status==='sold'?'<span style="color:var(--red)">0 · SOLD</span>':(i.qty||1)}</td>
       <td class="pp pm">${money.list>0?fd$(money.list):(money.market>0?fd$(money.market):'—')}${inventoryPriceOverride(i)>0?'<span class="inv-lock" title="Price locked -- price syncs leave it alone">🔒</span>':''}<br>${inventoryEditionUnchecked(i)?`<span style="white-space:nowrap">${inventoryEditionButtonsHtml(i, true)}</span><br>`:''}${inventoryHeldAtFloor(i)?`<span class="inv-warning-pill" style="color:var(--gold);border-color:var(--gold)" title="Held at its floor: under this it loses money after eBay fees (cost $${inventoryCostBasis(i).toFixed(2)})">FLOOR</span><br>`:''}${money.list>0&&money.market>0?`<span style="font-family:var(--font-mono);font-size:8px;color:var(--dim)">MKT ${fd$(money.market)}</span><br>`:''}${priceSourceBadge(i.priceSource, i.category)}${stale?'<br><span class="inv-warning-pill">STALE</span>':''}${inventoryPriceAgeLabel(i)?`<br><span class="inv-price-age" style="font-family:var(--font-mono);font-size:8px;color:${inventoryPriceAgeColor(i)}">${escHtml(inventoryPriceAgeLabel(i))}</span>`:''}</td>
       <td class="pp pd">${inventoryIsDropship(i)?'Not owned':money.cost>0?fd$(money.cost):'<span class="inv-warning-pill">NO COST</span>'}</td>
       <td class="${ppc}">${money.cost>0||i.profit?(pft>=0?'+':'')+fd$(pft)+(money.list>0||money.cost>0?' ('+margin+')':''):'—'}</td>
@@ -18648,7 +18670,7 @@ function renderTable(){
     const actCell = tr.children[9];
     const cell = tr.children[8];
     if(!item || !cell) return;
-    const current = item.lifecycle || (item.status === 'sold' ? 'sold' : 'in_stock');
+    const current = item.status === 'sold' ? 'sold' : (item.lifecycle || 'in_stock');
     cell.innerHTML = `${inventoryIsDropship(item)?'<div style="color:var(--purple);font-size:10px;margin-bottom:5px">DROPSHIPPING ITEM</div>':''}<select class="min" style="width:138px;font-size:9px;padding:6px" onchange="setLifecycle('${item.id}', this.value)">
       ${Object.entries(LIFECYCLE_LABELS).map(([v,l])=>`<option value="${v}" ${current===v?'selected':''}>${l}</option>`).join('')}
     </select>`;
