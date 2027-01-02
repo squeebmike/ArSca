@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2027.01.02-sealed-barcode-scan';
+const APP_VERSION = '2027.01.03-barcode-direct-add';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -32420,6 +32420,12 @@ async function savePocketScoutSettings(){
 // (store, 2026-11-16: "scan a game's barcode to find the exact game").
 function barcodeCandidateToResearch(candidate,n){
   const row=barcodeCandidateToResearchBase(candidate,n);
+  if(candidate?.fromProductName){
+    row.source='barcode_named';row.note='Named from its barcode ('+(candidate.provider==='ebay'?'eBay listings':'product database')+'). Market is the middle eBay price for this barcode.';
+    row.priceSource=candidate.provider==='ebay'?'eBay listings (same barcode)':'';row.tcgplayerSearchUrl=candidate.tcgplayerUrl||'';
+    if(row.barcodeEvidence)row.barcodeEvidence.confirmed=true;
+    return row;
+  }
   if(candidate?.category!=='video_games')return row;
   row.category='Video Games'; row.is_sealed=false;
   row.pricecharting={...(row.pricecharting||{}),...(candidate.pricecharting||{}),url:candidate.providerUrl||candidate.pricecharting?.url||row.pricecharting?.url||''};
@@ -32555,6 +32561,9 @@ async function lookupBarcodeProduct(){
     const res=await fetch(WORKER+'/barcode/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await res.json().catch(()=>({}));
     if(!res.ok||data.status!=='success')throw new Error(data.error||'PriceCharting unavailable');
     const seen=new Set(rows.map(x=>[x.provider||'',x.providerProductId||''].join(':')));rows.push(...(data.candidates||[]).filter(x=>{const key=[x.provider||'',x.providerProductId||''].join(':');if(seen.has(key))return false;seen.add(key);return true;}));
+    // Store, 2027-01-03: "If it shows the correct item right here, why can't I just have this item pop in there? I don't
+    // want to search." A named product is a result of its own: ADD INVENTORY / ADD TO CART save it with the barcode.
+    if(!rows.length&&data.productName?.title&&typeof barcodeNameCandidate==='function')rows=[barcodeNameCandidate(data.productName,n)];
     barcodeCandidates=rows;barcodeCurrentNormalized={...n,...(data.barcode||{})};renderBarcodeCandidates();if(typeof renderBarcodeProductName==='function')renderBarcodeProductName(data.productName||null,inventoryHits.length||rows.some(x=>x.savedConfirmed||['upc','metron-upc'].includes(x.evidence?.routeType)));setBarcodeStatus(rows.length?(rows.length>1?'Multiple possible matches found. Confirm the product and cover where applicable.':'UPC match found. Confirm before saving.'):'No product found by UPC. Add product words and search again.',rows.length?'var(--g)':'var(--gold)');
     if(!rows.length&&inventoryHits.length)setBarcodeStatus('Found in your inventory. PriceCharting has no product with this barcode yet.','var(--g)');
     enrichPokemonSealedBarcodeCandidates();
@@ -32620,6 +32629,15 @@ function barcodeAttachRows(items){
 }
 function barcodeAttachFilter(words){const list=document.getElementById('barcode-attach-list');if(list)list.innerHTML=barcodeAttachRows(barcodeNameMatches(words,1));}
 window.barcodeAttachFilter=barcodeAttachFilter;
+function barcodeNameCandidate(p,n){
+  const title=String(p.title||'').trim();
+  const price=Number(p.price||0)||0;
+  const from=p.source==='ebay'?'eBay listings with this barcode':'a product database';
+  return {fromProductName:true,category:'sealed',provider:p.source||'upc',providerProductId:'',title,consoleName:p.brand||'',imageUrl:p.image||'',
+    priceSummary:{raw:price},confidence:85,evidence:{routeType:'name'},
+    matchReason:['Named by '+from+' (UPC '+(p.barcode||n?.primary||'')+')',...(price?['Market: middle eBay price of '+(p.priceCount||0)+' listing'+(p.priceCount===1?'':'s')+(p.priceLow&&p.priceHigh&&p.priceLow!==p.priceHigh?' ($'+Number(p.priceLow).toFixed(2)+'–$'+Number(p.priceHigh).toFixed(2)+')':'')]:['No price found: set your price when adding'])],
+    tcgplayerUrl:'https://www.tcgplayer.com/search/all/product?q='+encodeURIComponent(p.query||title)};
+}
 function renderBarcodeProductName(name,inStock=0){
   const host=document.getElementById('barcode-product-name');if(!host)return;
   const n=barcodeCurrentNormalized||{};
@@ -32631,6 +32649,9 @@ function renderBarcodeProductName(name,inStock=0){
   // Store, 2027-01-02: sealed product already on the shelf had no barcode saved, so scans found nothing. Type a few
   // words to find it in stock and save the barcode on it once; every scan after that rings it up.
   const have=`<div style="margin-top:10px">${head('ALREADY IN YOUR INVENTORY? SAVE THE BARCODE ON IT')}<input id="barcode-attach-q" class="tsi" placeholder="Type a few words to find it in stock" style="margin:0 0 6px" oninput="barcodeAttachFilter(this.value)"><div id="barcode-attach-list">${barcodeAttachRows(mine)}</div></div>`;
+  if(name&&barcodeCandidates.some(c=>c.fromProductName)){
+    host.innerHTML=`<div style="font-size:11px;color:var(--dim);margin:4px 0">Not the right product? Type what it is and search instead.</div>${input}`+have;return;
+  }
   host.innerHTML=(name?`${head('THIS BARCODE IS')}<div class="barcode-candidate"><div>${name.image?`<img src="${escHtml(name.image)}" alt="${escHtml(name.title)}">`:'<div style="width:90px;height:120px;display:grid;place-items:center;background:#050607;color:var(--dim)">NO IMAGE</div>'}</div><div><div style="font-weight:800;color:var(--text)">${escHtml(name.title)}</div><div style="font-size:10px;color:var(--dim);margin-top:3px">${escHtml([name.brand,'UPC '+n.primary,'from a product database, not priced'].filter(Boolean).join(' · '))}</div><div style="font-size:11px;color:var(--dim);margin-top:6px">Search it in Research, pick the exact product, then add it. The barcode is saved on that item so the next scan rings it up.</div>${input}</div></div>`
     :`${head('NOT FOUND BY BARCODE')}<div style="font-size:11px;color:var(--dim)">No database knows UPC ${escHtml(n.primary)} yet. Type what it is and search; the barcode is saved on the item you add.</div>${input}`)+have;
 }
@@ -32638,7 +32659,7 @@ function renderBarcodeCandidates(){
   const host=document.getElementById('barcode-candidates');if(!host)return;const n=barcodeCurrentNormalized||{};
   document.getElementById('barcode-forget-link').style.display=barcodeCandidates.some(x=>x.savedConfirmed)?'':'none';
   if(!barcodeCandidates.length){host.innerHTML='';return;}
-  host.innerHTML=barcodeCandidates.map((c,idx)=>{const comic=c.category==='comics',sealed=c.category==='sealed',price=Number(c.priceSummary?.raw??c.priceSummary?.ungraded??0),grade98=Number(c.priceSummary?.graded98||0),source=c.savedConfirmed?'SAVED CONFIRMED MATCH':String(c.provider||'pricecharting').toUpperCase()+' '+String(c.evidence?.routeType||'UPC').toUpperCase();return `<div class="barcode-candidate"><div>${c.imageUrl?`<img src="${escHtml(c.imageUrl)}" alt="${escHtml(c.title||'Product image')}" onerror="this.outerHTML='<div style=\'width:90px;height:120px;display:grid;place-items:center;background:#050607;color:var(--dim)\'>NO IMAGE</div>'">`:'<div style="width:90px;height:120px;display:grid;place-items:center;background:#050607;color:var(--dim)">NO IMAGE</div>'}</div><div><div style="font-weight:800;color:var(--text)">${escHtml(c.title||'Unknown product')}</div><div style="font-size:10px;color:var(--dim);margin-top:3px">${escHtml(c.subtitle||c.consoleName||c.category||'')}</div><div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px"><span class="qpl-badge ${Number(c.confidence)>=90?'good':Number(c.confidence)>=70?'warn':'bad'}">${Number(c.confidence)||0}% evidence</span><span class="qpl-badge">${escHtml(source)}</span>${sealed?'<span class="qpl-badge good">SEALED PRODUCT</span>':''}${comic&&n.supplement?'<span class="qpl-badge good">COVER SUPPLEMENT READ</span>':''}${comic?'<span class="qpl-badge warn">CONFIRM COVER</span>':''}</div><div style="font-size:13px;margin-top:7px">${price?'Market $'+price.toFixed(2):'No current guide'}${comic&&grade98?' / Graded 9.8 estimate $'+grade98.toFixed(2):''}</div><div class="barcode-evidence">Barcode ${escHtml(n.primary||c.upc||'')} ${n.supplement?' + '+escHtml(n.supplement):''}<br>${escHtml((c.matchReason||[]).join(' / '))}</div></div><div class="barcode-candidate-actions"><button class="hbtn" onclick="confirmBarcodeCandidate(${idx},'view')">${comic?'OPEN COMIC':'SELECT / VIEW'}</button><button class="hbtn" onclick="confirmBarcodeCandidate(${idx},'inventory')">ADD INVENTORY</button><button class="hbtn" onclick="confirmBarcodeCandidate(${idx},'buy')">ADD TO BUY</button><button class="hbtn" onclick="confirmBarcodeCandidate(${idx},'cart')">ADD TO CART</button>${comic?`<button class="hbtn" style="color:var(--purple)" onclick="openBarcodeComicIssueHub(${idx})">BROWSE ALL COVERS</button>${c.imageUrl?`<button class="hbtn" style="color:var(--purple)" onclick="confirmBarcodeCandidate(${idx},'cover')">USE THIS COVER</button>`:''}<button class="hbtn" style="color:var(--purple)" onclick="confirmBarcodeCandidate(${idx},'appraise')">APPRAISE COMIC</button><button class="hbtn" onclick="confirmBarcodeCandidate(${idx},'photo')">USE MY PHOTO</button>`:''}</div></div>`;}).join('');
+  host.innerHTML=barcodeCandidates.map((c,idx)=>{const comic=c.category==='comics',sealed=c.category==='sealed',price=Number(c.priceSummary?.raw??c.priceSummary?.ungraded??0),grade98=Number(c.priceSummary?.graded98||0),source=c.savedConfirmed?'SAVED CONFIRMED MATCH':String(c.provider||'pricecharting').toUpperCase()+' '+String(c.evidence?.routeType||'UPC').toUpperCase();return `<div class="barcode-candidate"><div>${c.imageUrl?`<img src="${escHtml(c.imageUrl)}" alt="${escHtml(c.title||'Product image')}" onerror="this.outerHTML='<div style=\'width:90px;height:120px;display:grid;place-items:center;background:#050607;color:var(--dim)\'>NO IMAGE</div>'">`:'<div style="width:90px;height:120px;display:grid;place-items:center;background:#050607;color:var(--dim)">NO IMAGE</div>'}</div><div><div style="font-weight:800;color:var(--text)">${escHtml(c.title||'Unknown product')}</div><div style="font-size:10px;color:var(--dim);margin-top:3px">${escHtml(c.subtitle||c.consoleName||c.category||'')}</div><div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px"><span class="qpl-badge ${Number(c.confidence)>=90?'good':Number(c.confidence)>=70?'warn':'bad'}">${Number(c.confidence)||0}% evidence</span><span class="qpl-badge">${escHtml(source)}</span>${sealed?'<span class="qpl-badge good">SEALED PRODUCT</span>':''}${comic&&n.supplement?'<span class="qpl-badge good">COVER SUPPLEMENT READ</span>':''}${comic?'<span class="qpl-badge warn">CONFIRM COVER</span>':''}</div><div style="font-size:13px;margin-top:7px">${price?'Market $'+price.toFixed(2):'No current guide'}${comic&&grade98?' / Graded 9.8 estimate $'+grade98.toFixed(2):''}</div><div class="barcode-evidence">Barcode ${escHtml(n.primary||c.upc||'')} ${n.supplement?' + '+escHtml(n.supplement):''}<br>${escHtml((c.matchReason||[]).join(' / '))}</div></div><div class="barcode-candidate-actions"><button class="hbtn" onclick="confirmBarcodeCandidate(${idx},'view')">${comic?'OPEN COMIC':'SELECT / VIEW'}</button><button class="hbtn" onclick="confirmBarcodeCandidate(${idx},'inventory')">ADD INVENTORY</button><button class="hbtn" onclick="confirmBarcodeCandidate(${idx},'buy')">ADD TO BUY</button><button class="hbtn" onclick="confirmBarcodeCandidate(${idx},'cart')">ADD TO CART</button>${c.tcgplayerUrl?`<a class="hbtn" href="${escHtml(c.tcgplayerUrl)}" target="_blank" rel="noopener">TCGPLAYER</a>`:''}${comic?`<button class="hbtn" style="color:var(--purple)" onclick="openBarcodeComicIssueHub(${idx})">BROWSE ALL COVERS</button>${c.imageUrl?`<button class="hbtn" style="color:var(--purple)" onclick="confirmBarcodeCandidate(${idx},'cover')">USE THIS COVER</button>`:''}<button class="hbtn" style="color:var(--purple)" onclick="confirmBarcodeCandidate(${idx},'appraise')">APPRAISE COMIC</button><button class="hbtn" onclick="confirmBarcodeCandidate(${idx},'photo')">USE MY PHOTO</button>`:''}</div></div>`;}).join('');
 }
 // ════════════════════════════════════════════════════════════════
 // CARDSIGHT AI CARD SCANNER — Research tab inline camera scan
