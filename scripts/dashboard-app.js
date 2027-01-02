@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2027.01.03-status-restock';
+const APP_VERSION = '2027.01.03-mine-chinese-pc';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -12021,7 +12021,18 @@ async function buildLivePokemonPriceSyncProposal(options = {}){
       const exactId = inventoryTcgPlayerId(item);
       const sealed = isPokemonSealedInventorySyncItem(item);
       const unpricedLanguage = pokemonUnpricedLanguage(item);
-      const pcLinkId = String(item.pricechartingProductId || item.raw?.pricechartingProductId || '').trim();
+      let pcLinkId = String(item.pricechartingProductId || item.raw?.pricechartingProductId || '').trim();
+      // Store, 2027-01-03: a Chinese single saved from a pasted PriceCharting link with no product id yet said
+      // "price kept as set" forever. Its saved link is the exact product: look that up once and keep the id.
+      const pcSavedLink = String(item.providerUrl || item.productUrl || '').trim();
+      if(unpricedLanguage && !pcLinkId && /^https?:\/\/(www\.)?pricecharting\.com\/game\//i.test(pcSavedLink) && typeof resolveSportsPriceChartingUrl === 'function') {
+        const pc = await resolveSportsPriceChartingUrl(pcSavedLink).catch(() => null);
+        if(pc?.productId) {
+          pcLinkId = String(pc.productId);
+          await saveInventoryEdit(item, { pricechartingProductId:pcLinkId, pricechartingProductName:pc.productName || '' }).catch(() => {});
+          item.pricechartingProductId = pcLinkId;
+        }
+      }
       if(unpricedLanguage && pcLinkId && !isGradedInventoryItem(item)) {
         // Linked to its own PriceCharting product (e.g. a Chinese box picked
         // from a Chinese search) -- price from that exact product.
@@ -12055,7 +12066,7 @@ async function buildLivePokemonPriceSyncProposal(options = {}){
         summary.noPrice++;
         summary.issues.push({
           item:{ ...item }, type:'no-price', tcgPlayerId:exactId,
-          title:unpricedLanguage + ' product -- price kept as set',
+          title:unpricedLanguage + ' product -- not linked to a price yet, your price was left alone',
           reason:'PokemonPriceTracker only prices English and Japanese product, so a lookup would return the English/Japanese version instead. Link it to its PriceCharting product (search it in Research with "Chinese" and add it from there) or price it from eBay sold comps by hand.',
         });
         return;
@@ -27548,9 +27559,23 @@ function applyComicCandidateToEditForm(product){
 
 function consignmentOwnerDirectory(){const map=new Map();(consignorPeople||[]).forEach(p=>{const name=String(p.name||'').trim();if(name)map.set(name.toLowerCase(),{name,contact:p.contact||'',split:Number(p.split??25),customSplit:!!p.customSplit,personId:p.id||'',stripeOnboardingStatus:p.stripeOnboardingStatus||'not_started',stripeTransfersEnabled:!!p.stripeTransfersEnabled});});(consignItems||[]).forEach(c=>{const name=String(c.owner||'').trim();if(name&&!map.has(name.toLowerCase()))map.set(name.toLowerCase(),{name,contact:c.contact||'',split:Number(c.split??25),customSplit:false});});return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name));}
 function populateInventoryOwnerSelect(item={}){const select=document.getElementById('edit-consignor');if(!select)return;const owners=consignmentOwnerDirectory(),current=item.consignorName||item.inventoryOwner||consignItems.find(c=>c.id===item.consignmentId||c.inventoryId===item.id)?.owner||'';select.innerHTML='<option value="">Select a person...</option>'+owners.map(o=>`<option value="${escHtml(o.name)}">${escHtml(o.name)}${o.contact?' · '+escHtml(o.contact):''}</option>`).join('');if(current&&!owners.some(o=>o.name===current))select.insertAdjacentHTML('beforeend',`<option value="${escHtml(current)}">${escHtml(current)}</option>`);select.value=current;}
-function toggleInventoryOwnerFields(){const type=document.getElementById('edit-owner-type')?.value||'store',wrap=document.getElementById('edit-consignor-wrap'),note=document.getElementById('edit-owner-note');if(wrap)wrap.style.display=type==='consignor'?'':'none';if(note)note.textContent=type==='supplier'?'Supplier fulfilled. Excluded from owned-stock quantities, costs and values.':type==='consignor'?'This item will appear in that person’s consignment inventory. When it sells, a payout alert is created.':'Store-owned item. Sale profit belongs to the store.';}
+// Store, 2027-01-03: "Add the cost-first checkbox to the editor. I want a Shawn Warner checkbox that makes it my item
+// when it sells. It lets me know to get paid." The checkbox makes Shawn Warner the consignor with cost-first payout:
+// when the item sells, the usual CONSIGNMENTS SOLD -- PAYOUT REQUIRED alert shows what's owed.
+const INVENTORY_MINE_NAME='Shawn Warner';
+function inventoryEnsureOwnerOption(name){const select=document.getElementById('edit-consignor');if(select&&![...select.options].some(o=>o.value===name))select.insertAdjacentHTML('beforeend',`<option value="${escHtml(name)}">${escHtml(name)}</option>`);if(select)select.value=name;}
+function inventoryMineToggle(){const on=!!document.getElementById('edit-mine')?.checked,type=document.getElementById('edit-owner-type'),cf=document.getElementById('edit-cost-first');
+  if(on){if(type)type.value='consignor';inventoryEnsureOwnerOption(INVENTORY_MINE_NAME);if(cf)cf.checked=true;}
+  else if(document.getElementById('edit-consignor')?.value===INVENTORY_MINE_NAME){if(type)type.value='store';if(cf)cf.checked=false;}
+  toggleInventoryOwnerFields();}
+function inventoryCostFirstNote(){const note=document.getElementById('edit-owner-note');if(!note||document.getElementById('edit-owner-type')?.value!=='consignor')return;const cost=parseFloat(document.getElementById('edit-cost')?.value)||0,price=parseFloat(document.getElementById('edit-list-price')?.value)||parseFloat(document.getElementById('edit-market')?.value)||0;
+  if(!document.getElementById('edit-cost-first')?.checked){note.textContent='This item will appear in that person’s consignment inventory. When it sells, a payout alert is created.';return;}
+  note.textContent=cost>0?('When it sells, the owner gets $'+(price>0?Math.min(cost,price):cost).toFixed(2)+' (their cost) and a payout alert is created'+(price>cost?'; the store keeps $'+(price-cost).toFixed(2):'')+'.'):'Enter the cost above: that is what the owner gets back when it sells.';}
+window.inventoryMineToggle=inventoryMineToggle;window.inventoryCostFirstNote=inventoryCostFirstNote;
+function toggleInventoryOwnerFields(){const type=document.getElementById('edit-owner-type')?.value||'store',wrap=document.getElementById('edit-consignor-wrap'),note=document.getElementById('edit-owner-note');if(wrap)wrap.style.display=type==='consignor'?'':'none';const cfw=document.getElementById('edit-cost-first-wrap');if(cfw)cfw.style.display=type==='consignor'?'flex':'none';const mine=document.getElementById('edit-mine');if(mine)mine.checked=type==='consignor'&&document.getElementById('edit-consignor')?.value===INVENTORY_MINE_NAME;if(note)note.textContent=type==='supplier'?'Supplier fulfilled. Excluded from owned-stock quantities, costs and values.':type==='consignor'?'This item will appear in that person’s consignment inventory. When it sells, a payout alert is created.':'Store-owned item. Sale profit belongs to the store.';if(type==='consignor')inventoryCostFirstNote();}
 function inventoryOwnershipPatch(item={}){const type=document.getElementById('edit-owner-type')?.value||'store',owner=type==='consignor'?(document.getElementById('edit-consignor')?.value||''):'';return {ownershipType:type,dropship:type==='supplier',inventoryOwner:type==='supplier'?'Supplier':type==='store'?'Store':owner,consignorName:owner};}
-function syncInventoryOwnershipToConsignment(item,updates){const type=updates.ownershipType||'store',owner=updates.consignorName||'',active=consignItems.find(c=>c.status==='active'&&(c.inventoryId===item.id||c.id===item.consignmentId));if(type!=='consignor'){if(active){active.status='returned';active.returnedAt=new Date().toISOString();active.notes=[active.notes,'Ownership changed to Store in inventory editor'].filter(Boolean).join(' · ');}updates.consignmentId='';saveConsign();if(item.status!=='sold'&&item.lifecycle==='consigned')setLifecycle(item.id,'in_stock',true);return;}if(!owner)return;const profile=consignmentOwnerDirectory().find(o=>o.name===owner)||{name:owner,contact:'',split:25,customSplit:false};const c=active||{id:'cs_'+Date.now(),status:'active',addedAt:new Date().toISOString(),soldAt:null,salePrice:null,paidOut:false};Object.assign(c,{item:item.name||'Inventory item',owner,contact:profile.contact||c.contact||'',split:active?Number(active.split??25):consignSplitFor(owner,Number(updates.listPrice||item.listPrice||item.salePrice||item.market||0)),price:Number(updates.listPrice||item.listPrice||item.salePrice||item.market||0),marketValue:Number(updates.market||item.market||0),costBasis:Number(updates.cost||item.cost||0),inventoryId:item.id,inventorySku:item.inventorySku||'',status:'active'});if(typeof consignIsCostFirst==='function'&&(active?consignIsCostFirst(active):consignCostFirstFor(owner))&&c.costBasis>0){c.split=100;c.ownerFirst=c.costBasis;}if(!active)consignItems.push(c);updates.consignmentId=c.id;saveConsign();if(item.status!=='sold'&&item.lifecycle!=='consigned')setLifecycle(item.id,'consigned',true);}
+function inventoryEditorCostFirst(){const el=document.getElementById('edit-cost-first');return el&&document.getElementById('edit-modal')?.classList.contains('on')?!!el.checked:null;}
+function syncInventoryOwnershipToConsignment(item,updates){const type=updates.ownershipType||'store',owner=updates.consignorName||'',active=consignItems.find(c=>c.status==='active'&&(c.inventoryId===item.id||c.id===item.consignmentId));if(type!=='consignor'){if(active){active.status='returned';active.returnedAt=new Date().toISOString();active.notes=[active.notes,'Ownership changed to Store in inventory editor'].filter(Boolean).join(' · ');}updates.consignmentId='';saveConsign();if(item.status!=='sold'&&item.lifecycle==='consigned')setLifecycle(item.id,'in_stock',true);return;}if(!owner)return;const profile=consignmentOwnerDirectory().find(o=>o.name===owner)||{name:owner,contact:'',split:25,customSplit:false};const c=active||{id:'cs_'+Date.now(),status:'active',addedAt:new Date().toISOString(),soldAt:null,salePrice:null,paidOut:false};Object.assign(c,{item:item.name||'Inventory item',owner,contact:profile.contact||c.contact||'',split:active?Number(active.split??25):consignSplitFor(owner,Number(updates.listPrice||item.listPrice||item.salePrice||item.market||0)),price:Number(updates.listPrice||item.listPrice||item.salePrice||item.market||0),marketValue:Number(updates.market||item.market||0),costBasis:Number(updates.cost||item.cost||0),inventoryId:item.id,inventorySku:item.inventorySku||'',status:'active'});const editorCf=typeof inventoryEditorCostFirst==='function'?inventoryEditorCostFirst():null;const wantCf=editorCf!==null?editorCf:(typeof consignIsCostFirst==='function'&&(active?consignIsCostFirst(active):consignCostFirstFor(owner)));if(wantCf&&c.costBasis>0){c.split=100;c.ownerFirst=c.costBasis;}else if(editorCf===false&&typeof consignIsCostFirst==='function'&&consignIsCostFirst(c)){c.ownerFirst=0;c.split=consignSplitFor(owner,c.price);}if(owner===INVENTORY_MINE_NAME&&!consignorPeople.some(p=>p.name.toLowerCase()===owner.toLowerCase())){consignorPeople.push({id:'person_'+Date.now(),name:owner,contact:'',split:25,customSplit:false,createdAt:new Date().toISOString()});saveConsignorPeople();}if(!active)consignItems.push(c);updates.consignmentId=c.id;saveConsign();if(item.status!=='sold'&&item.lifecycle!=='consigned')setLifecycle(item.id,'consigned',true);}
 
 function setInventoryEditPhoto(src='', source=''){
   const box = document.getElementById('edit-photo-preview');
@@ -27942,6 +27967,7 @@ function openEditModal(id) {
   const linkedConsignment=consignItems.find(c=>c.status==='active'&&(c.inventoryId===item.id||c.id===item.consignmentId));
   document.getElementById('edit-owner-type').value=inventoryIsDropship(item)?'supplier':(item.ownershipType==='consignor'||item.consignorName||linkedConsignment)?'consignor':'store';
   if(linkedConsignment)document.getElementById('edit-consignor').value=linkedConsignment.owner||'';
+  const editCf=document.getElementById('edit-cost-first');if(editCf)editCf.checked=linkedConsignment?consignIsCostFirst(linkedConsignment):consignCostFirstFor(document.getElementById('edit-consignor')?.value||'');
   toggleInventoryOwnerFields();
   document.getElementById('edit-notes').value = item.key_notes || item.notes || '';
   renderInventoryComicInfo(item);
@@ -28476,6 +28502,7 @@ async function confirmEditAndSync() {
     ...inventoryOwnershipPatch(),
   };
   if(updates.ownershipType==='consignor'&&!updates.consignorName){toast_dash('Select a consignor or choose Store Inventory');return;}
+  if(updates.ownershipType==='consignor'&&document.getElementById('edit-cost-first')?.checked&&!(Number(updates.cost||item.cost||0)>0)){toast_dash('Enter the cost: that is what the owner gets back when it sells');return;}
   syncInventoryOwnershipToConsignment(item,updates);
   rememberInventoryBarcodeLink({ ...item, ...updates }).catch(() => {});
 
@@ -34839,11 +34866,13 @@ function parsePriceChartingProductInput(raw = '', selectedCategory = ''){
 // Backup when the page lookup fails: PriceCharting's catalog search, taking
 // only the product whose own link is exactly the pasted one.
 async function priceChartingProductByExactLink(product){
-  const path = u => { try { return new URL(u).pathname.replace(/\/+$/,'').toLowerCase(); } catch { return ''; } };
+  // Letters and digits only: PriceCharting's link drops the dot in "CSV9.5C" (/pokemon-chinese-csv95c/), the
+  // link built from the set name kept it as a dash, so a Chinese card's exact link never matched.
+  const path = u => { try { return new URL(u).pathname.toLowerCase().replace(/[^a-z0-9]/g,''); } catch { return ''; } };
   const want = path(product?.canonicalUrl);
   if(!want) return null;
   const q = [product.name, product.set].filter(Boolean).join(' ');
-  const res = await storeWorkerFetch('/pricing/pricecharting/search?' + new URLSearchParams({ q }), { cache:'no-store' });
+  const res = await storeWorkerFetch('/pricing/pricecharting/search?' + new URLSearchParams({ q, live:'true' }), { cache:'no-store' });
   const data = await res.json().catch(() => ({}));
   return (data.products || []).find(p => path(p.url) === want) || null;
 }

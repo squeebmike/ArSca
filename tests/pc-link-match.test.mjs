@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { pcLinkParts, pcLinkQueries, pcProductMatchesLink, pcProductByLinkSearch } from '../scripts/pc-link-match.mjs';
+// Store, 2027-01-03: "Also having a hard time with pricecharting and chinese single pokemon cards. No price shows."
+const link = 'https://www.pricecharting.com/game/pokemon-chinese-csv95c/jolteon-ex-230';
+const parts = pcLinkParts(link);
+assert.deepEqual(parts, { consoleSlug:'pokemon-chinese-csv95c', productSlug:'jolteon-ex-230' });
+assert.deepEqual(pcLinkQueries(parts), ['pokemon chinese csv95c jolteon ex 230', 'jolteon ex 230 chinese', 'jolteon ex 230']);
+const right = { id:'9001', 'product-name':'Jolteon ex #230', 'console-name':'Pokemon Chinese CSV9.5C', 'loose-price':1234 };
+const english = { id:'1', 'product-name':'Jolteon ex #230', 'console-name':'Pokemon Surging Sparks' };
+assert.ok(pcProductMatchesLink(right, parts), 'CSV9.5C matches /csv95c/');
+assert.ok(!pcProductMatchesLink(english, parts), 'never the English card');
+const asked = [];
+const hit = await pcProductByLinkSearch(link, async q => { asked.push(q); return { products: asked.length < 2 ? [english] : [english, right] }; });
+assert.equal(hit.id, '9001'); assert.equal(asked.length, 2, 'stops at the first match');
+assert.equal(await pcProductByLinkSearch('https://www.pricecharting.com/search-products?q=x', async () => ({ products:[right] })), null);
+const worker = fs.readFileSync(new URL('../cloudflare-worker-full.js', import.meta.url), 'utf8');
+assert.ok(worker.includes("const bySearch = await pcProductByLinkSearch(pastedUrl, q => pcFetch('/api/products', { q })).catch(() => null);"));
+assert.ok(fs.readFileSync(new URL('../.github/workflows/deploy-worker.yml', import.meta.url), 'utf8').includes('scripts/pc-link-match.mjs'));
+const ui = fs.readFileSync(new URL('../scripts/dashboard-app.js', import.meta.url), 'utf8');
+assert.ok(ui.includes("const path = u => { try { return new URL(u).pathname.toLowerCase().replace(/[^a-z0-9]/g,''); } catch { return ''; } };"));
+assert.ok(ui.includes("if(unpricedLanguage && !pcLinkId && /^https?:\\/\\/(www\\.)?pricecharting\\.com\\/game\\//i.test(pcSavedLink)"), 'price sync links a saved PriceCharting link');
+console.log('PriceCharting exact link (Chinese singles): passed');

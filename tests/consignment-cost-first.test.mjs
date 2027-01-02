@@ -25,5 +25,5 @@ assert.ok(html.includes('Owner gets their cost back, store keeps the profit'));
 assert.ok(ui.includes("split: costFirst ? 100 : split, ...(costFirst ? { ownerFirst: costBasis } : {}),"), 'saved as owner_first + 100% store');
 assert.ok(ui.includes("if(costFirst && !(costBasis > 0)) { toast_dash('Enter the owner cost so they get it back first'); return; }"));
 assert.ok(ui.includes("...(consignMoney(c.ownerFirst)>0?{owner_first:consignMoney(c.ownerFirst)}:{})"), 'owner_first reaches the cloud row');
-assert.ok(ui.includes('(active?consignIsCostFirst(active):consignCostFirstFor(owner))&&c.costBasis>0){c.split=100;c.ownerFirst=c.costBasis;}'), 'inventory editor keeps cost-first for this owner');
+assert.ok(ui.includes("const wantCf=editorCf!==null?editorCf:(typeof consignIsCostFirst==='function'&&(active?consignIsCostFirst(active):consignCostFirstFor(owner)));if(wantCf&&c.costBasis>0){c.split=100;c.ownerFirst=c.costBasis;}"), 'inventory editor keeps cost-first for this owner (or uses the editor checkbox)');
 console.log('Consignment cost-first payouts: passed');
