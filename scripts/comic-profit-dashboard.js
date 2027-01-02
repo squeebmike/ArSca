@@ -12,7 +12,7 @@
     'no-sales': ['NO SALES YET', '#ff6b6b'],
     'upcoming': ['NOT OUT YET', 'var(--dim)']
   };
-  var FILTERS = [['all','ALL'],['ratio-left','RATIOS STILL HERE'],['paid','PAID OFF'],['ratio-paid','PAID BY RATIOS'],['behind','BEHIND'],['no-sales','NO SALES'],['upcoming','NOT OUT YET']];
+  var FILTERS = [['all','ALL'],['ratio-left','RATIOS STILL HERE'],['paid','PAID OFF'],['ratio-paid','PAID BY RATIOS'],['behind','BEHIND'],['no-sales','NO SALES'],['upcoming','NOT OUT YET'],['sold-out','SOLD OUT']];
 
   function $(n){ var v = Number(n || 0); return (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function signed(n){ return (Number(n) > 0 ? '+' : '') + $(n); }
@@ -37,10 +37,12 @@
       if(q && String(r.issue || '').toLowerCase().indexOf(q) < 0 && String(r.publisher || '').toLowerCase().indexOf(q) < 0) return false;
       if(state.filter === 'all') return true;
       if(state.filter === 'ratio-left') return r.ratioLeft > 0;
+      if(state.filter === 'sold-out') return soldOut(r);
       return r.verdict === state.filter;
     });
   }
 
+  function soldOut(r){ return r.verdict !== 'upcoming' && !(r.onHand > 0) && r.sold > 0; }
   function ratiosHtml(r){
     var here = r.verdict === 'upcoming' ? ' COMING' : ' HERE';
     if(!r.ratios || !r.ratios.length) return '<div style="font-size:10px;color:var(--dim)">No ratio covers ordered on this issue.</div>';
@@ -60,13 +62,13 @@
       + '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;cursor:pointer" onclick="comicProfitToggle(' + esc(JSON.stringify(String(r.id))) + ')">'
       + '<div><div style="font-size:12px;color:var(--text);font-weight:700">' + esc(r.issue || 'Untitled') + '</div>'
       + '<div style="font-size:9px;color:var(--dim)">' + esc(r.publisher || '') + ' · on sale ' + esc(fmtDate(r.onSale)) + ratioNote + '</div></div>'
-      + '<div style="text-align:right;white-space:nowrap"><div style="font-size:9px;font-weight:700;color:' + v[1] + '">' + v[0] + '</div><div style="font-size:13px;font-weight:700;color:' + netColor + '">' + (upcoming ? 'paid ' + $(r.spent) : signed(r.net)) + '</div></div></div>'
+      + '<div style="text-align:right;white-space:nowrap"><div style="font-size:9px;font-weight:700;color:' + v[1] + '">' + v[0] + '</div><div style="font-size:13px;font-weight:700;color:' + netColor + '">' + (upcoming ? 'paid ' + $(r.spent) : signed(r.net)) + '</div>'
+      + (soldOut(r) ? '<div style="font-size:9px;font-weight:700;color:var(--g)">SOLD OUT</div>' : '<div style="font-size:10px;color:var(--dim)">' + r.onHand + ' left · <b style="color:var(--text)">' + $(r.onHandValue) + '</b></div>') + '</div></div>'
       + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:4px;margin-top:6px;font-size:10px;color:var(--dim)">'
       + '<span>Cost <b style="color:var(--text)">' + $(r.spent) + '</b>' + (r.costEstimated ? '*' : '') + '</span>'
       + '<span>Ordered <b style="color:var(--text)">' + r.ordered + '</b></span>'
       + '<span>Sold <b style="color:var(--text)">' + r.sold + '</b> for <b style="color:var(--text)">' + $(r.revenue) + '</b></span>'
       + '<span>Ratios sold <b style="color:var(--text)">' + $(r.ratioRevenue) + '</b></span>'
-      + '<span>Left <b style="color:var(--text)">' + r.onHand + '</b> (' + $(r.onHandValue) + ')</span>'
       + (r.soldNoPrice ? '<span>Sold, no price <b style="color:var(--text)">' + r.soldNoPrice + '</b></span>' : '')
       + '</div>'
       + (open ? '<div style="margin-top:7px">' + ratiosHtml(r) + '</div>' : (r.ratios && r.ratios.length ? '<div style="font-size:9px;color:var(--dim);margin-top:4px">Tap to see ratio covers</div>' : ''))
