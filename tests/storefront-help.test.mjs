@@ -36,7 +36,7 @@ console.log('Live-route handlers: real art, policy summary, utility indexing and
  assert.doesNotMatch(html,/remarque:black-caesar-2|data-remarque="black-caesar-2"/,'not offered where the store did not turn it on');
  assert.match(html,/'REMARQUE REQUEST · ':'COMMISSION REQUEST · '/);
  assert.match(html,/https:\/\/x\/cover\.jpg/);
- assert.match(artGalleryBody([],String,i=>'',[]),/Request a commission or remarque/,'the form still shows with no covers set up');
+ assert.match(artGalleryBody([],String,i=>'',[]),/Another blank, or a remarque/,'the form still shows with no covers set up');
 }
 console.log('Art page remarque requests passed');
 
@@ -72,6 +72,7 @@ console.log('Art page remarque requests passed');
  assert.ok(!html.includes('Sabrina #1') && !html.includes('Hello Halloween'), 'no presale blanks');
  const w = fs.readFileSync(new URL('../cloudflare-worker-full.js', import.meta.url), 'utf8');
  assert.match(w, /url\.pathname === '\/public\/storefront\/art-showcase'[\s\S]{0,1600}commissionBlanks\(studio\.map/);
+ assert.match(w, /\.map\(i => \(\{ id:i\.id, name:i\.name, image:i\.image \|\| '', url:site \+ '\/shawnwarnerart#mp-art-request' \}\)\)/, 'home blanks carry their id for the quote popup');
  console.log('In-stock blanks only, prints first, home showcase: passed');
 }
 
@@ -81,8 +82,9 @@ console.log('Art page remarque requests passed');
  const { artGalleryBody: body } = await import('../scripts/storefront-help.mjs');
  const html = body([], String, () => '/x', [{ id:'11111111-1111-1111-1111-111111111111', name:'AVENGERS #1 BLANK COVER VARIANT A', quantity:3, inventoryStatus:'in_stock' }]);
  assert.match(html, /data-quote-blank="11111111-1111-1111-1111-111111111111"[^>]*>Request a quote on this blank</);
- assert.match(html, /<dialog class="mp-art-quote-dlg" id="mp-art-quote"/);
- for (const f of ['name="name"', 'name="email"', 'name="minimum"', 'name="maximum"', 'name="message"', 'name="delivery"']) assert.ok(html.slice(html.indexOf('id="mp-art-quote"')).includes(f), f);
+ assert.match(html, /<div class="mp-art-quote-dlg mp-art-quote-inline" id="mp-art-quote" hidden/, 'the quote form opens inside the blank card (store, 2027-01-02: "right under the book")');
+ assert.ok(html.indexOf('About the book') < html.indexOf('Request a quote on this blank'), 'book info first, then the request');
+ for (const f of ['name="name"', 'name="email"', 'name="price"', 'name="message"', 'name="delivery"']) assert.ok(html.slice(html.indexOf('id="mp-art-quote"')).includes(f), f);
  const js = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'));
  new Function(js);
  assert.match(js, /itemId:qItem/);

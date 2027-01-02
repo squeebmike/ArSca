@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { lookupBarcodeName, productNameFromItems, searchPhraseFromTitle, UPC_NAME_URL } from '../scripts/barcode-name.mjs';
+// Store, 2027-01-02: "I scanned the bar code in google and it knew what it was.. so how can you make it so I scan the
+// bar code. Get the secret lair and confirm... to add to system? And anything with a barcode saved can be scanned to
+// cart or looked up?"
+assert.equal(searchPhraseFromTitle('Magic The Gathering Secret Lair x Masters of the Universe Traditional Foil - NEW SEALED'), 'Magic The Gathering Secret Lair x Masters of the Universe Traditional Foil');
+assert.equal(productNameFromItems([{ title: '' }, { title: 'Secret Lair Drop', brand: 'Wizards', images: ['http://x', 'https://img/a.jpg'], upc: '195166000000' }]).image, 'https://img/a.jpg');
+assert.equal(productNameFromItems([]), null);
+
+function memCache() { const m = new Map(); return { m, match: async k => m.has(k.url) ? new Response(m.get(k.url)) : undefined, put: async (k, r) => { m.set(k.url, await r.text()); } }; }
+{
+  const cache = memCache(); let calls = [];
+  const fetchImpl = async url => { calls.push(url); return new Response(JSON.stringify({ code: 'OK', items: [{ title: 'Secret Lair x Masters of the Universe', brand: 'Wizards of the Coast', upc: '195166342218' }] }), { status: 200 }); };
+  const a = await lookupBarcodeName(['195166342218', '0195166342218'], { fetchImpl, cache });
+  assert.equal(a.title, 'Secret Lair x Masters of the Universe');
+  assert.equal(calls[0], UPC_NAME_URL + '195166342218');
+  const b = await lookupBarcodeName(['195166342218'], { fetchImpl, cache });
+  assert.equal(b.title, a.title); assert.equal(calls.length, 1, 'second scan is answered from the 30-day cache');
+}
+{
+  const cache = memCache(); let calls = 0;
+  const unknown = async () => { calls++; return new Response(JSON.stringify({ code: 'OK', items: [] }), { status: 200 }); };
+  assert.equal(await lookupBarcodeName(['111111111111'], { fetchImpl: unknown, cache }), null);
+  assert.equal(await lookupBarcodeName(['111111111111'], { fetchImpl: unknown, cache }), null);
+  assert.equal(calls, 1, '"nobody knows this code" is remembered too');
+  const limited = async () => new Response('{"code":"TOO_FAST"}', { status: 429 });
+  assert.equal(await lookupBarcodeName(['222222222222'], { fetchImpl: limited, cache }), null);
+  assert.ok(![...cache.m.keys()].some(k => k.includes('222222222222')), 'a rate-limited answer is not cached');
+  assert.equal(await lookupBarcodeName(['333333333333'], { fetchImpl: async () => { throw new Error('down'); }, cache }), null);
+}
+const w = fs.readFileSync(new URL('../cloudflare-worker-full.js', import.meta.url), 'utf8');
+assert.ok(w.includes("import { lookupBarcodeName } from './scripts/barcode-name.mjs';"));
+assert.match(w, /if \(!found\.length && typeof lookupBarcodeName === 'function'\) \{\s*productName = await lookupBarcodeName\(barcode\.candidates\)/, 'only asked when no priced source knows the UPC');
+assert.ok(w.includes("const fallbackQuery = query || productName?.query ||"), 'the name is searched on PriceCharting');
+assert.ok(w.includes('candidates:found, productName, sourceCalls'));
+assert.ok(fs.readFileSync(new URL('../.github/workflows/deploy-worker.yml', import.meta.url), 'utf8').includes('- scripts/barcode-name.mjs'));
+const ui = fs.readFileSync(new URL('../scripts/dashboard-app.js', import.meta.url), 'utf8');
+const html = fs.readFileSync(new URL('../dashboard.html', import.meta.url), 'utf8');
+assert.ok(html.includes('<div id="barcode-product-name" style="margin-top:10px"></div>'));
+assert.ok(ui.includes("if(typeof applyPendingBarcode === 'function' && qplResults[idx]) applyPendingBarcode(qplResults[idx]);"), 'the item picked in Research takes the scanned barcode');
+assert.ok(ui.includes('const BARCODE_PENDING_MS=20*60*1000;'));
+assert.ok(ui.includes("await saveInventoryEdit(item,fields);"), 'SAVE BARCODE HERE writes the barcode onto an item already in stock');
+// A barcode saved on an item is what the scan matches (IN YOUR INVENTORY with ADD TO CART).
+const digits = ui.slice(ui.indexOf('function inventoryItemsForBarcode'), ui.indexOf('function inventoryItemsForBarcode') + 400);
+assert.ok(digits.includes('i.barcode') && digits.includes('i.barcodePrimary'));
+assert.ok(ui.includes('onclick="dashAddToCart(${id})">ADD TO CART<'));
+// Pending barcode: used once, then forgotten.
+const pick = name => { const s = ui.indexOf('function ' + name + '('); return ui.slice(s, ui.indexOf('\n', s)); };
+const lib = new Function('toast_dash', 'let barcodePendingAttach=null;const BARCODE_PENDING_MS=20*60*1000;' + ['barcodePendingActive', 'barcodePendingFields', 'applyPendingBarcode'].map(pick).join('\n') + ';return { set:v=>{barcodePendingAttach=v;}, apply:applyPendingBarcode };')(() => {});
+lib.set({ n: { primary: '195166342218', supplement: '' }, at: Date.now(), name: 'Secret Lair' });
+const row = { name: 'Secret Lair x Masters of the Universe' };
+lib.apply(row); assert.equal(row.barcodePrimary, '195166342218'); assert.equal(row.barcodeEvidence.confirmed, true);
+const next = { name: 'Something else' }; lib.apply(next); assert.equal(next.barcode, undefined, 'used once');
+lib.set({ n: { primary: '1' }, at: Date.now() - 21 * 60 * 1000 }); const old = {}; lib.apply(old); assert.equal(old.barcode, undefined, 'forgotten after 20 minutes');
+const own = { barcode: '999' }; lib.set({ n: { primary: '5' }, at: Date.now() }); lib.apply(own); assert.equal(own.barcode, '999', 'a row with its own barcode keeps it');
+console.log('Barcode name lookup and save-to-item: passed');
