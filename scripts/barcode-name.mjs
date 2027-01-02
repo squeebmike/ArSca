@@ -40,3 +40,34 @@ export async function lookupBarcodeName(codes = [], { fetchImpl = fetch, cache =
   }
   return null;
 }
+
+// Second source: eBay listings carry the barcode (UPC/EAN "GTIN") for most sealed product -- Secret Lair drops
+// included -- so a Browse search by GTIN names what the free database doesn't know. `search(code)` returns eBay's
+// itemSummaries. The title most listings share wins; seller noise is trimmed. Cached like the first source.
+export function productNameFromEbay(items = [], code = '') {
+  const list = (items || []).filter(x => x && String(x.title || '').trim());
+  if (!list.length) return null;
+  const words = t => new Set(searchPhraseFromTitle(t).toLowerCase().split(' ').filter(w => w.length > 2));
+  const sets = list.map(x => words(x.title));
+  let best = 0, bestScore = -1;
+  sets.forEach((s, i) => { const score = sets.reduce((n, o, j) => n + (i === j ? 0 : [...s].filter(w => o.has(w)).length), 0); if (score > bestScore) { best = i; bestScore = score; } });
+  const it = list[best];
+  const image = [it.image?.imageUrl, it.thumbnailImages?.[0]?.imageUrl].find(u => /^https:\/\//i.test(String(u || ''))) || '';
+  return { title: String(it.title).trim().slice(0, 200), brand: '', image, barcode: String(code), source: 'ebay', query: searchPhraseFromTitle(it.title) };
+}
+
+export async function lookupBarcodeNameOnEbay(codes = [], { search, cache = (typeof caches !== 'undefined' ? caches.default : null) } = {}) {
+  if (typeof search !== 'function') return null;
+  for (const code of (codes || []).filter(c => /^\d{8,14}$/.test(String(c))).slice(0, 2)) {
+    const key = new Request('https://cache.local/barcode-name/ebay-v1/' + code);
+    const hit = cache ? await cache.match(key).catch(() => null) : null;
+    if (hit) { const saved = await hit.json().catch(() => null); if (saved?.title) return saved; if (saved) continue; }
+    let items = null;
+    try { items = await search(code); } catch (_) { items = null; }
+    if (!Array.isArray(items)) continue; // eBay trouble: answer nothing, cache nothing
+    const found = productNameFromEbay(items, code);
+    if (cache) await cache.put(key, new Response(JSON.stringify(found || { none: true }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=' + (found ? CACHE_DAYS : 3) * 86400 } })).catch(() => {});
+    if (found) return found;
+  }
+  return null;
+}
