@@ -89,4 +89,14 @@ assert.equal(catFn('Secret Lair x Masters of the Universe'), 'Magic: The Gatheri
 assert.equal(catFn('Disney Lorcana Archazia\'s Island Booster Box'), 'Sealed');
 assert.equal(catFn('Yu-Gi-Oh! 25th Anniversary Tin'), 'Yu-Gi-Oh!');
 assert.ok(ui.includes('oninput="barcodeAttachFilter(this.value)"'), 'find the item in stock by typing, then SAVE BARCODE HERE');
+// 2027-01-03: "If it shows the correct item right here, why can't I just have this item pop in there?"
+{
+  const p = productNameFromEbay([{ title: 'SOLD SEPARATELY FOIL - Secret Lair x Masters of the Universe MTG MOTU Sealed', price: { value: '44.99', currency: 'USD' } },
+    { title: 'MTG Secret Lair Masters of the Universe Foil NEW', price: { value: '39.50', currency: 'USD' } }, { title: 'Secret Lair x Masters of the Universe Foil Edition', price: { value: '52', currency: 'USD' } }], '195166344218');
+  assert.equal(p.price, 44.99, 'middle eBay price for this barcode'); assert.equal(p.priceCount, 3); assert.equal(p.priceLow, 39.5);
+  assert.ok(!/sold separately/i.test(p.title) && !/^foil/i.test(p.title), p.title);
+  assert.equal(searchPhraseFromTitle('SOLD SEPARATELY FOIL - Secret Lair x Masters of the Universe MTG MOTU Sealed'), 'Secret Lair x Masters of the Universe MTG MOTU FOIL');
+}
+assert.ok(ui.includes("if(!rows.length&&data.productName?.title&&typeof barcodeNameCandidate==='function')rows=[barcodeNameCandidate(data.productName,n)];"), 'the named product is a result with ADD INVENTORY / ADD TO CART');
+assert.ok(ui.includes("row.source='barcode_named'") && ui.includes('>TCGPLAYER</a>'));
 console.log('Barcode name lookup and save-to-item: passed');
