@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2027.01.01-whatnot-blank-guard';
+const APP_VERSION = '2027.01.02-barcode-name-consign';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -25359,6 +25359,14 @@ function consignSplitValue(raw,fallback){const n=raw===''||raw==null?NaN:Number(
 // The add form's STORE KEEPS % follows the price and the person until it's typed in by hand.
 function consignFormSplitAuto(){const el=document.getElementById('cs-split');if(!el||el.dataset.manual==='1')return;el.value=String(consignSplitFor(document.getElementById('cs-owner')?.value,parseFloat(document.getElementById('cs-price')?.value)||0));const note=document.getElementById('cs-split-note');if(note){const person=consignmentOwnerDirectory().find(p=>p.name.toLowerCase()===String(document.getElementById('cs-owner')?.value||'').trim().toLowerCase());note.textContent=person?.customSplit?person.name+"'s own percent":'Sliding scale: '+consignTiersText();}}
 window.consignFormSplitAuto=consignFormSplitAuto;
+// COST-FIRST CONSIGNMENT (store, 2027-01-02: "How can I put what I need out of the item. Ie my cost? And then the
+// store keeps the profit?"). The owner is paid their cost first (ownerFirst), the store keeps 100% of the rest.
+// Saved as owner_first + store_split_percent 100, so it needs no new column and pays out the same everywhere.
+function consignIsCostFirst(c){return !!c&&Number(c.split)===100&&consignMoney(c.ownerFirst)>0;}
+function consignCostFirstFor(owner){const name=String(owner||'').trim().toLowerCase();if(!name)return false;const mine=(consignItems||[]).filter(c=>String(c.owner||'').trim().toLowerCase()===name);const last=mine[mine.length-1];return consignIsCostFirst(last);}
+function consignCostFirstNote(){const note=document.getElementById('cs-cost-first-note');if(!note||!document.getElementById('cs-cost-first')?.checked)return;const cost=parseFloat(document.getElementById('cs-cost')?.value)||0,price=parseFloat(document.getElementById('cs-price')?.value)||0;note.textContent=cost>0?(price>0?'Sells for $'+price.toFixed(2)+': owner gets $'+Math.min(cost,price).toFixed(2)+', store keeps $'+Math.max(0,price-cost).toFixed(2)+'. Online fees come out of the store\'s part.':'Owner gets $'+cost.toFixed(2)+' when it sells; the store keeps the rest.'):'Enter the owner\'s cost above.';}
+function consignCostFirstToggle(){const on=!!document.getElementById('cs-cost-first')?.checked,el=document.getElementById('cs-split');if(el){if(on){el.value='100';el.dataset.manual='1';el.disabled=true;}else{el.disabled=false;delete el.dataset.manual;consignFormSplitAuto();}}const note=document.getElementById('cs-cost-first-note');if(note&&!on)note.textContent='Enter the owner\'s cost above. When it sells, the owner is paid that cost first and the store keeps everything above it.';consignCostFirstNote();}
+window.consignCostFirstToggle=consignCostFirstToggle;window.consignCostFirstNote=consignCostFirstNote;
 function consignSaleValue(c){return consignMoney(c.salePrice||c.price);}
 // An online sale (eBay, Whatnot) splits what's left after the marketplace's
 // fees; a register sale has none and splits the full price.
@@ -25384,6 +25392,8 @@ function addConsignItem(){
   const price = parseFloat(document.getElementById('cs-price').value)||0;
   const split = consignSplitValue(document.getElementById('cs-split').value, consignSplitFor(owner, price));
   const costBasis = parseFloat(document.getElementById('cs-cost').value)||0;
+  const costFirst = !!document.getElementById('cs-cost-first')?.checked;
+  if(costFirst && !(costBasis > 0)) { toast_dash('Enter the owner cost so they get it back first'); return; }
   const marketValue = parseFloat(document.getElementById('cs-market').value)||price;
   const inventoryId = document.getElementById('cs-inventory-link')?.value||'';
   const notes = document.getElementById('cs-notes').value.trim();
@@ -25393,7 +25403,7 @@ function addConsignItem(){
 
   consignItems.push({
     id: 'cs_'+Date.now(),
-    item, owner, contact, price, split, costBasis, marketValue, inventoryId, inventorySku:(all||[]).find(i=>i.id===inventoryId)?.inventorySku||'', notes, expires,
+    item, owner, contact, price, split: costFirst ? 100 : split, ...(costFirst ? { ownerFirst: costBasis } : {}), costBasis, marketValue, inventoryId, inventorySku:(all||[]).find(i=>i.id===inventoryId)?.inventorySku||'', notes, expires,
     status: 'active',
     addedAt: new Date().toISOString(),
     soldAt: null, salePrice: null, paidOut: false,
@@ -25402,6 +25412,8 @@ function addConsignItem(){
   ['cs-item','cs-owner','cs-contact','cs-price','cs-cost','cs-market','cs-notes','cs-expires','cs-inventory-link'].forEach(id=>{
     const el=document.getElementById(id); if(el) el.value='';
   });
+  const costFirstEl = document.getElementById('cs-cost-first');
+  if(costFirstEl){ costFirstEl.checked = false; if(typeof consignCostFirstToggle === 'function') consignCostFirstToggle(); }
   const splitEl = document.getElementById('cs-split');
   if(splitEl){ delete splitEl.dataset.manual; consignFormSplitAuto(); }
   renderConsign();
@@ -25448,7 +25460,7 @@ function renderConsign(){
         <div style="flex:1">
           <div style="font-weight:700;color:var(--text)">${escHtml(c.item)}</div>
           <div style="font-family:monospace;font-size:9px;color:var(--dim);margin-top:2px">
-            ${c.owner} ${c.contact?'· '+c.contact:''} · Split: ${c.split}% yours / ${100-c.split}% theirs
+            ${c.owner} ${c.contact?'· '+c.contact:''} · ${(typeof consignIsCostFirst==='function'&&consignIsCostFirst(c))?'Owner gets their cost ($'+consignMoney(c.ownerFirst).toFixed(2)+') first · store keeps the profit':'Split: '+c.split+'% yours / '+(100-c.split)+'% theirs'}
             ${c.expires?` · ${isExpired?'<span style="color:var(--red)">EXPIRED':'Expires'} ${c.expires}${isExpired?'</span>':''}`:''}
           </div>
           ${c.notes?`<div style="font-family:monospace;font-size:8px;color:rgba(255,255,255,.3)">${escHtml(c.notes)}</div>`:''}
@@ -27515,7 +27527,7 @@ function consignmentOwnerDirectory(){const map=new Map();(consignorPeople||[]).f
 function populateInventoryOwnerSelect(item={}){const select=document.getElementById('edit-consignor');if(!select)return;const owners=consignmentOwnerDirectory(),current=item.consignorName||item.inventoryOwner||consignItems.find(c=>c.id===item.consignmentId||c.inventoryId===item.id)?.owner||'';select.innerHTML='<option value="">Select a person...</option>'+owners.map(o=>`<option value="${escHtml(o.name)}">${escHtml(o.name)}${o.contact?' · '+escHtml(o.contact):''}</option>`).join('');if(current&&!owners.some(o=>o.name===current))select.insertAdjacentHTML('beforeend',`<option value="${escHtml(current)}">${escHtml(current)}</option>`);select.value=current;}
 function toggleInventoryOwnerFields(){const type=document.getElementById('edit-owner-type')?.value||'store',wrap=document.getElementById('edit-consignor-wrap'),note=document.getElementById('edit-owner-note');if(wrap)wrap.style.display=type==='consignor'?'':'none';if(note)note.textContent=type==='supplier'?'Supplier fulfilled. Excluded from owned-stock quantities, costs and values.':type==='consignor'?'This item will appear in that person’s consignment inventory. When it sells, a payout alert is created.':'Store-owned item. Sale profit belongs to the store.';}
 function inventoryOwnershipPatch(item={}){const type=document.getElementById('edit-owner-type')?.value||'store',owner=type==='consignor'?(document.getElementById('edit-consignor')?.value||''):'';return {ownershipType:type,dropship:type==='supplier',inventoryOwner:type==='supplier'?'Supplier':type==='store'?'Store':owner,consignorName:owner};}
-function syncInventoryOwnershipToConsignment(item,updates){const type=updates.ownershipType||'store',owner=updates.consignorName||'',active=consignItems.find(c=>c.status==='active'&&(c.inventoryId===item.id||c.id===item.consignmentId));if(type!=='consignor'){if(active){active.status='returned';active.returnedAt=new Date().toISOString();active.notes=[active.notes,'Ownership changed to Store in inventory editor'].filter(Boolean).join(' · ');}updates.consignmentId='';saveConsign();if(item.status!=='sold'&&item.lifecycle==='consigned')setLifecycle(item.id,'in_stock',true);return;}if(!owner)return;const profile=consignmentOwnerDirectory().find(o=>o.name===owner)||{name:owner,contact:'',split:25,customSplit:false};const c=active||{id:'cs_'+Date.now(),status:'active',addedAt:new Date().toISOString(),soldAt:null,salePrice:null,paidOut:false};Object.assign(c,{item:item.name||'Inventory item',owner,contact:profile.contact||c.contact||'',split:active?Number(active.split??25):consignSplitFor(owner,Number(updates.listPrice||item.listPrice||item.salePrice||item.market||0)),price:Number(updates.listPrice||item.listPrice||item.salePrice||item.market||0),marketValue:Number(updates.market||item.market||0),costBasis:Number(updates.cost||item.cost||0),inventoryId:item.id,inventorySku:item.inventorySku||'',status:'active'});if(!active)consignItems.push(c);updates.consignmentId=c.id;saveConsign();if(item.status!=='sold'&&item.lifecycle!=='consigned')setLifecycle(item.id,'consigned',true);}
+function syncInventoryOwnershipToConsignment(item,updates){const type=updates.ownershipType||'store',owner=updates.consignorName||'',active=consignItems.find(c=>c.status==='active'&&(c.inventoryId===item.id||c.id===item.consignmentId));if(type!=='consignor'){if(active){active.status='returned';active.returnedAt=new Date().toISOString();active.notes=[active.notes,'Ownership changed to Store in inventory editor'].filter(Boolean).join(' · ');}updates.consignmentId='';saveConsign();if(item.status!=='sold'&&item.lifecycle==='consigned')setLifecycle(item.id,'in_stock',true);return;}if(!owner)return;const profile=consignmentOwnerDirectory().find(o=>o.name===owner)||{name:owner,contact:'',split:25,customSplit:false};const c=active||{id:'cs_'+Date.now(),status:'active',addedAt:new Date().toISOString(),soldAt:null,salePrice:null,paidOut:false};Object.assign(c,{item:item.name||'Inventory item',owner,contact:profile.contact||c.contact||'',split:active?Number(active.split??25):consignSplitFor(owner,Number(updates.listPrice||item.listPrice||item.salePrice||item.market||0)),price:Number(updates.listPrice||item.listPrice||item.salePrice||item.market||0),marketValue:Number(updates.market||item.market||0),costBasis:Number(updates.cost||item.cost||0),inventoryId:item.id,inventorySku:item.inventorySku||'',status:'active'});if(typeof consignIsCostFirst==='function'&&(active?consignIsCostFirst(active):consignCostFirstFor(owner))&&c.costBasis>0){c.split=100;c.ownerFirst=c.costBasis;}if(!active)consignItems.push(c);updates.consignmentId=c.id;saveConsign();if(item.status!=='sold'&&item.lifecycle!=='consigned')setLifecycle(item.id,'consigned',true);}
 
 function setInventoryEditPhoto(src='', source=''){
   const box = document.getElementById('edit-photo-preview');
@@ -30448,7 +30460,7 @@ async function detectBarcodeFrame(){
   if(barcodeDetecting)requestAnimationFrame(detectBarcodeFrame);
 }
 function stopBarcodeCamera(){barcodeDetecting=false;(barcodeStream?.getTracks?.()||[]).forEach(track=>track.stop());barcodeStream=null;barcodeDetector=null;const video=document.getElementById('barcode-video');if(video){video.pause();video.srcObject=null;}document.getElementById('barcode-camera')?.classList.remove('active');const placeholder=document.getElementById('barcode-camera-placeholder');if(placeholder)placeholder.style.display='';const btn=document.getElementById('barcode-camera-toggle');if(btn)btn.textContent='START CAMERA';}
-function resetBarcodeLookup(clearInput=true){barcodeCandidates=[];barcodeCurrentNormalized=null;const results=document.getElementById('barcode-candidates');if(results)results.innerHTML='';const forget=document.getElementById('barcode-forget-link');if(forget)forget.style.display='none';if(clearInput){const input=document.getElementById('barcode-manual-input');if(input)input.value='';const query=document.getElementById('barcode-query-hint');if(query)query.value='';}setBarcodeStatus('Scan a barcode or enter it manually. Nothing is saved until you confirm a product.');}
+function resetBarcodeLookup(clearInput=true){barcodeCandidates=[];barcodeCurrentNormalized=null;const named=document.getElementById('barcode-product-name');if(named)named.innerHTML='';const results=document.getElementById('barcode-candidates');if(results)results.innerHTML='';const forget=document.getElementById('barcode-forget-link');if(forget)forget.style.display='none';if(clearInput){const input=document.getElementById('barcode-manual-input');if(input)input.value='';const query=document.getElementById('barcode-query-hint');if(query)query.value='';}setBarcodeStatus('Scan a barcode or enter it manually. Nothing is saved until you confirm a product.');}
 
 // ── SCAN TO CART ─────────────────────────────────────────────────────────
 // Separate from the research barcode scanner above (openBarcodeScanner):
@@ -32514,12 +32526,68 @@ async function lookupBarcodeProduct(){
     const res=await fetch(WORKER+'/barcode/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await res.json().catch(()=>({}));
     if(!res.ok||data.status!=='success')throw new Error(data.error||'PriceCharting unavailable');
     const seen=new Set(rows.map(x=>[x.provider||'',x.providerProductId||''].join(':')));rows.push(...(data.candidates||[]).filter(x=>{const key=[x.provider||'',x.providerProductId||''].join(':');if(seen.has(key))return false;seen.add(key);return true;}));
-    barcodeCandidates=rows;barcodeCurrentNormalized={...n,...(data.barcode||{})};renderBarcodeCandidates();setBarcodeStatus(rows.length?(rows.length>1?'Multiple possible matches found. Confirm the product and cover where applicable.':'UPC match found. Confirm before saving.'):'No product found by UPC. Add product words and search again.',rows.length?'var(--g)':'var(--gold)');
+    barcodeCandidates=rows;barcodeCurrentNormalized={...n,...(data.barcode||{})};renderBarcodeCandidates();if(typeof renderBarcodeProductName==='function')renderBarcodeProductName(data.productName||null,inventoryHits.length||rows.some(x=>x.savedConfirmed||['upc','metron-upc'].includes(x.evidence?.routeType)));setBarcodeStatus(rows.length?(rows.length>1?'Multiple possible matches found. Confirm the product and cover where applicable.':'UPC match found. Confirm before saving.'):'No product found by UPC. Add product words and search again.',rows.length?'var(--g)':'var(--gold)');
     if(!rows.length&&inventoryHits.length)setBarcodeStatus('Found in your inventory. PriceCharting has no product with this barcode yet.','var(--g)');
     enrichPokemonSealedBarcodeCandidates();
   }catch(e){barcodeCandidates=rows;renderBarcodeCandidates();setBarcodeStatus(rows.length?'Live lookup failed; showing saved confirmed match.':'PriceCharting unavailable. Try again or use saved matches offline.','var(--gold)');}
 }
 
+// WHAT IS THIS BARCODE (store, 2027-01-02: "I scanned the bar code in google and it knew what it was.. so how can
+// you make it so I scan the bar code. Get the secret lair and confirm... to add to system? And anything with a
+// barcode saved can be scanned to cart or looked up?"). When nobody who prices it knows the UPC, the Worker asks a
+// product database for the name. "Search this" runs that name in Research and remembers the barcode: the item added
+// from Research next (inventory or cart) gets the barcode saved on it, so the next scan finds it in stock with ADD
+// TO CART. The remembered barcode is used once and forgotten after 20 minutes.
+let barcodePendingAttach=null;
+const BARCODE_PENDING_MS=20*60*1000;
+function barcodePendingActive(){return !!barcodePendingAttach&&Date.now()-barcodePendingAttach.at<BARCODE_PENDING_MS;}
+function barcodePendingFields(){const n=barcodePendingAttach?.n||{};return {barcode:n.primary||'',barcodePrimary:n.primary||'',barcodeSupplement:n.supplement||'',barcodeType:n.typeGuess||'',barcodeEvidence:{raw:n.raw||n.primary||'',primary:n.primary||'',supplement:n.supplement||'',confirmed:true,matchReason:['Barcode scanned, product picked in Research'+(barcodePendingAttach?.name?' (product database: '+barcodePendingAttach.name+')':'')]},barcodeConfirmedAt:new Date().toISOString()};}
+// Called from selectedQuickLookupItem: a Research row with no barcode of its own takes the remembered one.
+function applyPendingBarcode(r){if(!r||r.barcode||r.barcodePrimary||!barcodePendingActive())return r;Object.assign(r,barcodePendingFields());const code=barcodePendingAttach.n.primary;barcodePendingAttach=null;setTimeout(()=>toast_dash('Barcode '+code+' saved on this item. Scan it next time to find it.'),0);return r;}
+function searchBarcodeName(){
+  const n=barcodeCurrentNormalized;const words=String(document.getElementById('barcode-name-query')?.value||'').trim();
+  if(!n||!n.primary)return toast_dash('Scan or enter the barcode first');
+  if(!words)return toast_dash('Type what the product is');
+  barcodePendingAttach={n,at:Date.now(),name:words};
+  const input=document.getElementById('qpl-input');if(input)input.value=words;
+  const cat=document.getElementById('qpl-cat');if(cat&&/secret lair|booster|bundle|deck|box|sealed|collection|kit/i.test(words))cat.value=/secret lair|magic|mtg/i.test(words)?'Magic: The Gathering':'Sealed';
+  document.querySelectorAll('.qpl-cat-pill').forEach(b=>b.classList.toggle('active',b.dataset.cat===(cat?.value||'')));
+  closeBarcodeScanner();
+  toast_dash('Pick the right product, then add it to inventory or the cart. The barcode is saved on it.');
+  setTimeout(()=>runPriceLookup(),0);
+}
+window.searchBarcodeName=searchBarcodeName;
+// Items already in stock that look like the scanned product and have no barcode yet (words from the product name).
+function barcodeNameMatches(words){
+  const stop=new Set(['the','and','for','with','of','magic','gathering','mtg','edition','new','sealed','card','cards','set','tcg','x']);
+  const tokens=[...new Set(String(words||'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').split(/\s+/).filter(t=>t.length>1&&!stop.has(t)))].slice(0,8);
+  if(!tokens.length)return [];
+  const need=Math.min(2,tokens.length);
+  return (all||[]).filter(i=>i&&i.status!=='sold'&&!i.archivedAt&&!(typeof barcodeDigitsOf==='function'?barcodeDigitsOf(i).length:(i.barcode||i.upc)))
+    .map(i=>{const name=String(i.name||'').toLowerCase();return {i,score:tokens.filter(t=>name.includes(t)).length};})
+    .filter(x=>x.score>=need).sort((a,b)=>b.score-a.score).slice(0,5).map(x=>x.i);
+}
+async function saveBarcodeOnItem(id){
+  const n=barcodeCurrentNormalized,item=(all||[]).find(i=>String(i.id)===String(id));
+  if(!n||!n.primary||!item)return toast_dash('Item or barcode not found');
+  barcodePendingAttach={n,at:Date.now(),name:item.name||''};const fields=barcodePendingFields();barcodePendingAttach=null;
+  await saveInventoryEdit(item,fields);
+  renderBarcodeInventoryHits(inventoryItemsForBarcode(n),n);renderBarcodeProductName(null,1);
+  toast_dash('Barcode '+n.primary+' saved on '+(item.name||'the item')+'. Scan it to ring it up.');
+}
+window.saveBarcodeOnItem=saveBarcodeOnItem;
+function renderBarcodeProductName(name,inStock=0){
+  const host=document.getElementById('barcode-product-name');if(!host)return;
+  const n=barcodeCurrentNormalized||{};
+  if(inStock||!n.primary){host.innerHTML='';return;}
+  const head=t=>`<div style="font:700 10px var(--font-mono);color:var(--g);letter-spacing:.6px;margin:0 0 6px">${t}</div>`;
+  const q=escHtml(name?.query||document.getElementById('barcode-query-hint')?.value||'');
+  const input=`<div style="display:flex;gap:8px;margin-top:8px"><input id="barcode-name-query" class="tsi" value="${q}" placeholder="What is it? e.g. Secret Lair Masters of the Universe" style="margin:0;flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();searchBarcodeName();}"><button class="hbtn" onclick="searchBarcodeName()" style="color:var(--g);white-space:nowrap">SEARCH THIS</button></div>`;
+  const mine=barcodeNameMatches(name?.query||document.getElementById('barcode-query-hint')?.value||'');
+  const have=mine.length?`<div style="margin-top:10px">${head('ALREADY IN YOUR INVENTORY? SAVE THE BARCODE ON IT')}${mine.map(i=>`<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:6px"><span style="font-size:12px;color:var(--text)">${escHtml(i.name||'Item')}<span style="color:var(--dim)"> · qty ${Number(i.qty||0)}</span></span><button class="hbtn" style="color:var(--g);white-space:nowrap" onclick="saveBarcodeOnItem(${escHtml(JSON.stringify(String(i.id)))})">SAVE BARCODE HERE</button></div>`).join('')}</div>`:'';
+  host.innerHTML=(name?`${head('THIS BARCODE IS')}<div class="barcode-candidate"><div>${name.image?`<img src="${escHtml(name.image)}" alt="${escHtml(name.title)}">`:'<div style="width:90px;height:120px;display:grid;place-items:center;background:#050607;color:var(--dim)">NO IMAGE</div>'}</div><div><div style="font-weight:800;color:var(--text)">${escHtml(name.title)}</div><div style="font-size:10px;color:var(--dim);margin-top:3px">${escHtml([name.brand,'UPC '+n.primary,'from a product database, not priced'].filter(Boolean).join(' · '))}</div><div style="font-size:11px;color:var(--dim);margin-top:6px">Search it in Research, pick the exact product, then add it. The barcode is saved on that item so the next scan rings it up.</div>${input}</div></div>`
+    :`${head('NOT FOUND BY BARCODE')}<div style="font-size:11px;color:var(--dim)">No database knows UPC ${escHtml(n.primary)} yet. Type what it is and search; the barcode is saved on the item you add.</div>${input}`)+have;
+}
 function renderBarcodeCandidates(){
   const host=document.getElementById('barcode-candidates');if(!host)return;const n=barcodeCurrentNormalized||{};
   document.getElementById('barcode-forget-link').style.display=barcodeCandidates.some(x=>x.savedConfirmed)?'':'none';
@@ -42479,6 +42547,7 @@ function buyPriceOptionsFromResearch(row = {}){
 }
 
 function selectedQuickLookupItem(idx){
+  if(typeof applyPendingBarcode === 'function' && qplResults[idx]) applyPendingBarcode(qplResults[idx]);
   const r = applyQplSelectedVariant(qplResults[idx] || {});
   const isComic = qplResultCategoryKey(r) === 'comic';
   const comicMeta = isComic ? comicProductMeta(r) : null;

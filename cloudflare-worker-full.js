@@ -2,6 +2,7 @@ import { referenceLookups } from './scripts/sports-reference-images.mjs';
 import { shippingWeightProposal } from './scripts/item-shipping-weights.mjs';
 import { shippingAndReturnsBody, artGalleryBody, excludeUtilityPages, isCommissionBlank, commissionBlanks, artPrints, presaleComics } from './scripts/storefront-help.mjs';
 import { matchesPeachMomoko } from './scripts/shopping-discovery.mjs';
+import { lookupBarcodeName } from './scripts/barcode-name.mjs';
 import { customerProductType, customerTypeMatches, productTrustHtml, shippingSummaryHtml } from './scripts/storefront-presentation.mjs';
 import { comicDisplayName } from './scripts/comic-display-name.mjs';
 import {handleDeltaReignChecklist} from './scripts/delta-reign-page.mjs';
@@ -17474,7 +17475,14 @@ async function routeRequest(request, env, ctx) {
         await Promise.all([metronPromise, pcUpcPromise]);
         found.push(...metronFound, ...pcUpcFound);
         sourceCalls.push(...metronCalls, ...pcUpcCalls);
-        const fallbackQuery = query || (found[0]?.category === 'comics' ? found[0].title : '');
+        // Nobody who prices it knows this UPC (a Secret Lair, most sealed product): ask what the product is called,
+        // the way a Google search would, and search that name. The dashboard still asks the store to confirm.
+        let productName = null;
+        if (!found.length && typeof lookupBarcodeName === 'function') {
+          productName = await lookupBarcodeName(barcode.candidates).catch(() => null);
+          sourceCalls.push({ provider:'upcitemdb', routeType:'name', success:!!productName });
+        }
+        const fallbackQuery = query || productName?.query || (found[0]?.category === 'comics' ? found[0].title : '');
         if (fallbackQuery && (!found.length || found[0]?.confidence < 85)) {
           try {
             const data = await pcFetch('/api/products', { q:fallbackQuery });
@@ -17486,7 +17494,7 @@ async function routeRequest(request, env, ctx) {
         }
         barcode.candidatesTried = tried;
         found.forEach(candidate => { candidate.evidence.supplement = barcode.supplement || ''; });
-        return json({ status:'success', barcode, candidates:found, sourceCalls, message:found.length ? (found.length > 1 ? 'Multiple possible matches found' : 'Confirm this product before saving') : (token ? 'No product found by UPC' : 'No Metron match found and PriceCharting is unavailable') });
+        return json({ status:'success', barcode, candidates:found, productName, sourceCalls, message:found.length ? (found.length > 1 ? 'Multiple possible matches found' : 'Confirm this product before saving') : (token ? 'No product found by UPC' : 'No Metron match found and PriceCharting is unavailable') });
       }
       function parseCsvLine(line) {
         const out = [];
