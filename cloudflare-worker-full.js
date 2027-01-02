@@ -9777,7 +9777,7 @@ async function routeRequest(request, env, ctx) {
     // The home page's Shawn Warner Art card (wo-scripts homepage-redesign.js): prints for sale (the Dougvana poster)
     // and the blanks in hand for commission requests. Cached 5 minutes.
     if (url.pathname === '/public/storefront/art-showcase' && request.method === 'GET') {
-      const key = new Request('https://cache.local/public/storefront/art-showcase/v1');
+      const key = new Request('https://cache.local/public/storefront/art-showcase/v2');
       const cached = await caches.default.match(key);
       if (cached) { const r = new Response(cached.body, cached); Object.entries(CORS).forEach(([k, v]) => r.headers.set(k, v)); return r; }
       const inventory = await optionalCatalogInventory(signal => fetchAllListableStorefrontItemsCached(env, ctx, signal));
@@ -9786,7 +9786,7 @@ async function routeRequest(request, env, ctx) {
       const prints = artPrints(Array.isArray(inventory) ? inventory.filter(isStorefrontItemAvailable) : []).slice(0, 6)
         .map(i => ({ name:i.name, image:i.image || '', price:i.price || 0, url:i.linkUrl || site + '/item/' + encodeURIComponent(i.id) + '/' + itemDetailSlug(i) }));
       const blanks = commissionBlanks(studio.map(row => shapeStorefrontItem(row))).slice(0, 12)
-        .map(i => ({ name:i.name, image:i.image || '', url:site + '/shawnwarnerart#mp-art-request' }));
+        .map(i => ({ id:i.id, name:i.name, image:i.image || '', url:site + '/shawnwarnerart#mp-art-request' })); // id: the home page opens the quote popup for that blank
       const response = json({ ok:true, prints, blanks, galleryUrl:site + '/shawnwarnerart' }, 200, { 'Cache-Control':'public, max-age=300' });
       ctx.waitUntil(caches.default.put(key, response.clone()));
       return response;
