@@ -76,4 +76,17 @@ lib.apply(row); assert.equal(row.barcodePrimary, '195166342218'); assert.equal(r
 const next = { name: 'Something else' }; lib.apply(next); assert.equal(next.barcode, undefined, 'used once');
 lib.set({ n: { primary: '1' }, at: Date.now() - 21 * 60 * 1000 }); const old = {}; lib.apply(old); assert.equal(old.barcode, undefined, 'forgotten after 20 minutes');
 const own = { barcode: '999' }; lib.set({ n: { primary: '5' }, at: Date.now() }); lib.apply(own); assert.equal(own.barcode, '999', 'a row with its own barcode keeps it');
+// Store, 2027-01-02: "Any sealed product ... Scan to find. Scan to cart ... so I dont need to have our qr code
+// sticker on it." The register/find/show scanner falls back to the maker's barcode saved on items.
+assert.ok(ui.includes('const made=cartScanMakerBarcodeItems(lookupValue);'));
+assert.ok(ui.includes("if(live.length===1){ cartScanUseItem(live[0]); return; }"), 'one box in stock: rung up straight away');
+assert.ok(ui.includes("renderCartScanCoverPicker(made,lookupValue,'WHICH ONE?')"));
+assert.ok(ui.includes('onclick="cartScanLookUp('), 'unknown barcode: LOOK IT UP opens the Research barcode lookup');
+assert.ok(ui.includes("if(!inventoryHits.length&&typeof renderBarcodeSoldOutHits==='function')renderBarcodeSoldOutHits(n);"), 'sold out before: open it to restock');
+const catFn = new Function(pick('barcodeNameCategory') + ui.slice(ui.indexOf('function barcodeNameCategory(') + pick('barcodeNameCategory').length, ui.indexOf('function searchBarcodeName(')) + ';return barcodeNameCategory;')();
+assert.equal(catFn('Pokemon Scarlet & Violet Prismatic Evolutions Elite Trainer Box'), 'Pokemon TCG');
+assert.equal(catFn('Secret Lair x Masters of the Universe'), 'Magic: The Gathering');
+assert.equal(catFn('Disney Lorcana Archazia\'s Island Booster Box'), 'Sealed');
+assert.equal(catFn('Yu-Gi-Oh! 25th Anniversary Tin'), 'Yu-Gi-Oh!');
+assert.ok(ui.includes('oninput="barcodeAttachFilter(this.value)"'), 'find the item in stock by typing, then SAVE BARCODE HERE');
 console.log('Barcode name lookup and save-to-item: passed');

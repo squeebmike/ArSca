@@ -2,7 +2,7 @@
 // ── Walk-Off Sports Cards — Webflow config ────────────────────
 const RUNTIME_CONFIG = window.WALKOFF_CONFIG || {};
 const WORKER      = RUNTIME_CONFIG.workerUrl || 'https://still-resonance-4f87.swarnerauto.workers.dev';
-const APP_VERSION = '2027.01.02-barcode-name-consign';
+const APP_VERSION = '2027.01.02-sealed-barcode-scan';
 window.APP_VERSION = APP_VERSION;
 
 // ── Global busy indicator + double-tap guard ──────────────────────────────
@@ -30428,6 +30428,13 @@ function renderBarcodeInventoryHits(items=[],n=null){
   host.innerHTML=(exact.length?head('THIS COVER · '+exact.length)+exact.map(barcodeInventoryHitRow).join(''):head('THIS COVER · NOT IN STOCK'))
     +(others.length?head('OTHER COVERS &amp; PRINTINGS OF THIS ISSUE · '+others.length)+others.map(barcodeInventoryHitRow).join(''):'');
 }
+// Sold out here before: the item still carries the barcode, so a new box is one tap from restocking (open it, add qty).
+function renderBarcodeSoldOutHits(n){
+  const host=document.getElementById('barcode-inventory-hits');if(!host)return;
+  const gone=inventoryItemsForBarcode(n,{gone:true}).filter(i=>!barcodeDigitsOf(i).some(d=>d.length===17)).slice(0,5);
+  if(!gone.length)return;
+  host.innerHTML=`<div style="font:700 10px var(--font-mono);color:var(--gold);letter-spacing:.6px;margin:8px 0 6px">YOU'VE HAD THIS · SOLD OUT · open it to add the new ones</div>`+gone.map(i=>`<div class="barcode-candidate" style="opacity:.85"><div style="font-weight:800;color:var(--text)">${escHtml(i.name||'Item')}</div><div style="font-size:10px;color:var(--dim);margin:3px 0 6px">${escHtml([i.category,i.set||i.setName].filter(Boolean).join(' · '))}</div><button class="hbtn" style="color:var(--g)" onclick="closeBarcodeScanner();jumpToInventoryItem((all||[]).find(x=>String(x.id)===${escHtml(JSON.stringify(String(i.id)))}))">OPEN ITEM</button></div>`).join('');
+}
 function setBarcodeStatus(message,tone=''){const el=document.getElementById('barcode-status');if(el){el.textContent=message||'';el.style.color=tone||'var(--dim)';}}
 
 async function openBarcodeScanner(opts={}){
@@ -30585,12 +30592,32 @@ async function handleCartScanValue(rawValue){
   const covers=cartScanComicCovers(lookupValue);
   if(covers.length&&(!item||covers.includes(item))){ renderCartScanCoverPicker(covers,lookupValue); return; }
   if(!item){
-    setCartScanStatus('No in-stock item matches that barcode.','var(--red)');
-    if(log)log.innerHTML=`<div style="color:var(--red)">✕ No match for "${escHtml(lookupValue)}"</div>`+log.innerHTML;
+    // Store, 2027-01-02: "Pokemon mtg lorcana ect all have bar codes.. make that work so I dont need to have our qr
+    // code sticker on it." The maker's barcode saved on an item (UPC/EAN) rings it up too.
+    const made=cartScanMakerBarcodeItems(lookupValue);
+    const live=made.filter(cartScanCoverInStock);
+    if(live.length===1){ cartScanUseItem(live[0]); return; }
+    if(made.length){ renderCartScanCoverPicker(made,lookupValue,'WHICH ONE?'); return; }
+    setCartScanStatus('Not in inventory yet. Tap LOOK IT UP to find it and add it -- the barcode gets saved.','var(--red)');
+    if(log)log.innerHTML=`<div style="color:var(--red)">✕ No match for "${escHtml(lookupValue)}" <button type="button" class="hbtn" style="margin-left:6px" onclick="cartScanLookUp(${escHtml(JSON.stringify(lookupValue))})">LOOK IT UP</button></div>`+log.innerHTML;
     return;
   }
   cartScanUseItem(item);
 }
+// Items carrying this maker's barcode (sealed Pokemon, MTG, Lorcana...), sold-out ones last. Comic barcodes have
+// their own cover picker above.
+function cartScanMakerBarcodeItems(value){
+  const n=window.ArsCaBarcode?.normalizeBarcode?.(value);
+  if(!n||![8,12,13].includes(String(n.primary||'').length))return [];
+  const list=inventoryItemsForBarcode(n,{gone:true}).filter(i=>!barcodeDigitsOf(i).some(d=>d.length===17));
+  return [...list.filter(cartScanCoverInStock),...list.filter(i=>!cartScanCoverInStock(i))].slice(0,30);
+}
+// Not in inventory: open the Research barcode lookup on this code (name it, price it, add it with the barcode).
+function cartScanLookUp(code){
+  closeCartScanModal();
+  openBarcodeScanner({camera:false}).then(()=>{const input=document.getElementById('barcode-manual-input');if(input){input.value=String(code||'');lookupBarcodeProduct();}});
+}
+window.cartScanLookUp=cartScanLookUp;
 function cartScanUseItem(item){
   const log=document.getElementById('cart-scan-log');
   clearCartScanCoverPicker();
@@ -30641,11 +30668,11 @@ function cartScanPickCover(id){
   cartScanUseItem(item);
 }
 function clearCartScanCoverPicker(){const el=document.getElementById('cart-scan-picker');if(el)el.innerHTML='';}
-function renderCartScanCoverPicker(items,scanned){
+function renderCartScanCoverPicker(items,scanned,title){
   const host=document.getElementById('cart-scan-picker');if(!host)return;
   const digits=String(scanned||'').replace(/\D/g,'');
   const verb=cartScanMode==='find'?'find it':cartScanMode==='show'?'add it to the show':'add it to the cart';
-  host.innerHTML=`<div style="font:700 10px var(--font-mono);color:var(--gold);letter-spacing:.5px;margin:8px 0 6px">CHECK THE COVER · tap the one in your hand to ${verb}${digits.length<17?' <span style="color:var(--dim)">(only the main barcode was read, so every issue is shown)</span>':''}</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">`+items.map(i=>{
+  host.innerHTML=`<div style="font:700 10px var(--font-mono);color:var(--gold);letter-spacing:.5px;margin:8px 0 6px">${title||'CHECK THE COVER'} · tap the one in your hand to ${verb}${!title&&digits.length<17?' <span style="color:var(--dim)">(only the main barcode was read, so every issue is shown)</span>':''}</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">`+items.map(i=>{
     const exact=digits.length===17&&String(i.upc||'').replace(/\D/g,'')===digits;
     const img=inventoryImageUrl(i);
     const gone=!cartScanCoverInStock(i);
@@ -32518,6 +32545,7 @@ async function lookupBarcodeProduct(){
   }
   const n=normalize(raw);barcodeCurrentNormalized=n;
   const inventoryHits=inventoryItemsForBarcode(n);renderBarcodeInventoryHits(inventoryHits,n);
+  if(!inventoryHits.length&&typeof renderBarcodeSoldOutHits==='function')renderBarcodeSoldOutHits(n);
   if(![8,12,13].includes(n.primary.length)){setBarcodeStatus('Barcode read looks too short or malformed. Correct it manually and try again.','var(--gold)');return;}
   setBarcodeStatus(n.isValidLikely?'Looking up UPC...':'Check digit looks unusual; treating this as evidence and trying the entered code.','var(--gold)');
   const saved=await barcodeLinkGetShared(barcodeLinkId(n)).catch(()=>null);let rows=saved?.confirmed?[{...saved.candidate,savedConfirmed:true,confidence:100,matchReason:['Saved confirmed barcode match',...(saved.candidate?.matchReason||[])]}]:[];
@@ -32545,13 +32573,23 @@ function barcodePendingActive(){return !!barcodePendingAttach&&Date.now()-barcod
 function barcodePendingFields(){const n=barcodePendingAttach?.n||{};return {barcode:n.primary||'',barcodePrimary:n.primary||'',barcodeSupplement:n.supplement||'',barcodeType:n.typeGuess||'',barcodeEvidence:{raw:n.raw||n.primary||'',primary:n.primary||'',supplement:n.supplement||'',confirmed:true,matchReason:['Barcode scanned, product picked in Research'+(barcodePendingAttach?.name?' (product database: '+barcodePendingAttach.name+')':'')]},barcodeConfirmedAt:new Date().toISOString()};}
 // Called from selectedQuickLookupItem: a Research row with no barcode of its own takes the remembered one.
 function applyPendingBarcode(r){if(!r||r.barcode||r.barcodePrimary||!barcodePendingActive())return r;Object.assign(r,barcodePendingFields());const code=barcodePendingAttach.n.primary;barcodePendingAttach=null;setTimeout(()=>toast_dash('Barcode '+code+' saved on this item. Scan it next time to find it.'),0);return r;}
+// The Research category for a product name, so TCGplayer's sealed search for that game runs.
+function barcodeNameCategory(words){
+  const w=String(words||'');
+  if(/pok[eé]mon/i.test(w))return 'Pokemon TCG';
+  if(/secret lair|magic|mtg|commander deck|play booster|collector booster/i.test(w))return 'Magic: The Gathering';
+  if(/yu-?gi-?oh/i.test(w))return 'Yu-Gi-Oh!';
+  if(/one piece/i.test(w))return 'One Piece Cards';
+  if(/lorcana|star wars unlimited|flesh and blood|digimon|dragon ball|booster|bundle|deck|box|sealed|collection|tin|kit/i.test(w))return 'Sealed';
+  return '';
+}
 function searchBarcodeName(){
   const n=barcodeCurrentNormalized;const words=String(document.getElementById('barcode-name-query')?.value||'').trim();
   if(!n||!n.primary)return toast_dash('Scan or enter the barcode first');
   if(!words)return toast_dash('Type what the product is');
   barcodePendingAttach={n,at:Date.now(),name:words};
   const input=document.getElementById('qpl-input');if(input)input.value=words;
-  const cat=document.getElementById('qpl-cat');if(cat&&/secret lair|booster|bundle|deck|box|sealed|collection|kit/i.test(words))cat.value=/secret lair|magic|mtg/i.test(words)?'Magic: The Gathering':'Sealed';
+  const cat=document.getElementById('qpl-cat');if(cat)cat.value=barcodeNameCategory(words);
   document.querySelectorAll('.qpl-cat-pill').forEach(b=>b.classList.toggle('active',b.dataset.cat===(cat?.value||'')));
   closeBarcodeScanner();
   toast_dash('Pick the right product, then add it to inventory or the cart. The barcode is saved on it.');
@@ -32559,11 +32597,11 @@ function searchBarcodeName(){
 }
 window.searchBarcodeName=searchBarcodeName;
 // Items already in stock that look like the scanned product and have no barcode yet (words from the product name).
-function barcodeNameMatches(words){
+function barcodeNameMatches(words,minWords){
   const stop=new Set(['the','and','for','with','of','magic','gathering','mtg','edition','new','sealed','card','cards','set','tcg','x']);
   const tokens=[...new Set(String(words||'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').split(/\s+/).filter(t=>t.length>1&&!stop.has(t)))].slice(0,8);
   if(!tokens.length)return [];
-  const need=Math.min(2,tokens.length);
+  const need=Math.min(minWords||2,tokens.length);
   return (all||[]).filter(i=>i&&i.status!=='sold'&&!i.archivedAt&&!(typeof barcodeDigitsOf==='function'?barcodeDigitsOf(i).length:(i.barcode||i.upc)))
     .map(i=>{const name=String(i.name||'').toLowerCase();return {i,score:tokens.filter(t=>name.includes(t)).length};})
     .filter(x=>x.score>=need).sort((a,b)=>b.score-a.score).slice(0,5).map(x=>x.i);
@@ -32577,6 +32615,11 @@ async function saveBarcodeOnItem(id){
   toast_dash('Barcode '+n.primary+' saved on '+(item.name||'the item')+'. Scan it to ring it up.');
 }
 window.saveBarcodeOnItem=saveBarcodeOnItem;
+function barcodeAttachRows(items){
+  return (items||[]).map(i=>`<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:6px"><span style="font-size:12px;color:var(--text)">${escHtml(i.name||'Item')}<span style="color:var(--dim)"> · qty ${Number(i.qty||0)}</span></span><button class="hbtn" style="color:var(--g);white-space:nowrap" onclick="saveBarcodeOnItem(${escHtml(JSON.stringify(String(i.id)))})">SAVE BARCODE HERE</button></div>`).join('');
+}
+function barcodeAttachFilter(words){const list=document.getElementById('barcode-attach-list');if(list)list.innerHTML=barcodeAttachRows(barcodeNameMatches(words,1));}
+window.barcodeAttachFilter=barcodeAttachFilter;
 function renderBarcodeProductName(name,inStock=0){
   const host=document.getElementById('barcode-product-name');if(!host)return;
   const n=barcodeCurrentNormalized||{};
@@ -32585,7 +32628,9 @@ function renderBarcodeProductName(name,inStock=0){
   const q=escHtml(name?.query||document.getElementById('barcode-query-hint')?.value||'');
   const input=`<div style="display:flex;gap:8px;margin-top:8px"><input id="barcode-name-query" class="tsi" value="${q}" placeholder="What is it? e.g. Secret Lair Masters of the Universe" style="margin:0;flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();searchBarcodeName();}"><button class="hbtn" onclick="searchBarcodeName()" style="color:var(--g);white-space:nowrap">SEARCH THIS</button></div>`;
   const mine=barcodeNameMatches(name?.query||document.getElementById('barcode-query-hint')?.value||'');
-  const have=mine.length?`<div style="margin-top:10px">${head('ALREADY IN YOUR INVENTORY? SAVE THE BARCODE ON IT')}${mine.map(i=>`<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:6px"><span style="font-size:12px;color:var(--text)">${escHtml(i.name||'Item')}<span style="color:var(--dim)"> · qty ${Number(i.qty||0)}</span></span><button class="hbtn" style="color:var(--g);white-space:nowrap" onclick="saveBarcodeOnItem(${escHtml(JSON.stringify(String(i.id)))})">SAVE BARCODE HERE</button></div>`).join('')}</div>`:'';
+  // Store, 2027-01-02: sealed product already on the shelf had no barcode saved, so scans found nothing. Type a few
+  // words to find it in stock and save the barcode on it once; every scan after that rings it up.
+  const have=`<div style="margin-top:10px">${head('ALREADY IN YOUR INVENTORY? SAVE THE BARCODE ON IT')}<input id="barcode-attach-q" class="tsi" placeholder="Type a few words to find it in stock" style="margin:0 0 6px" oninput="barcodeAttachFilter(this.value)"><div id="barcode-attach-list">${barcodeAttachRows(mine)}</div></div>`;
   host.innerHTML=(name?`${head('THIS BARCODE IS')}<div class="barcode-candidate"><div>${name.image?`<img src="${escHtml(name.image)}" alt="${escHtml(name.title)}">`:'<div style="width:90px;height:120px;display:grid;place-items:center;background:#050607;color:var(--dim)">NO IMAGE</div>'}</div><div><div style="font-weight:800;color:var(--text)">${escHtml(name.title)}</div><div style="font-size:10px;color:var(--dim);margin-top:3px">${escHtml([name.brand,'UPC '+n.primary,'from a product database, not priced'].filter(Boolean).join(' · '))}</div><div style="font-size:11px;color:var(--dim);margin-top:6px">Search it in Research, pick the exact product, then add it. The barcode is saved on that item so the next scan rings it up.</div>${input}</div></div>`
     :`${head('NOT FOUND BY BARCODE')}<div style="font-size:11px;color:var(--dim)">No database knows UPC ${escHtml(n.primary)} yet. Type what it is and search; the barcode is saved on the item you add.</div>${input}`)+have;
 }
