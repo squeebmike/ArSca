@@ -6,6 +6,7 @@ on:
     paths:
       - scripts/november-release-guides.mjs
       - scripts/barcode-name.mjs
+      - scripts/pc-link-match.mjs
       - scripts/delta-reign-page.mjs
       - scripts/pokemon-delta-reign-checklist.mjs
       - scripts/topps/new-releases-2026-11.mjs

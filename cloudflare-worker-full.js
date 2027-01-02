@@ -3,6 +3,7 @@ import { shippingWeightProposal } from './scripts/item-shipping-weights.mjs';
 import { shippingAndReturnsBody, artGalleryBody, excludeUtilityPages, isCommissionBlank, commissionBlanks, artPrints, presaleComics } from './scripts/storefront-help.mjs';
 import { matchesPeachMomoko } from './scripts/shopping-discovery.mjs';
 import { lookupBarcodeName, lookupBarcodeNameOnEbay } from './scripts/barcode-name.mjs';
+import { pcProductByLinkSearch } from './scripts/pc-link-match.mjs';
 import { customerProductType, customerTypeMatches, productTrustHtml, shippingSummaryHtml } from './scripts/storefront-presentation.mjs';
 import { comicDisplayName } from './scripts/comic-display-name.mjs';
 import {handleDeltaReignChecklist} from './scripts/delta-reign-page.mjs';
@@ -18030,18 +18031,23 @@ async function routeRequest(request, env, ctx) {
           if (!/^https?:\/\/(www\.)?(pricecharting|sportscardspro)\.com\/game\//i.test(pastedUrl)) {
             return json({ ok: false, error: 'url must be a pricecharting.com or sportscardspro.com /game/ product page' }, 400);
           }
-          let html;
+          // Store, 2027-01-03: Chinese Pokemon singles pasted from PriceCharting saved with no price. The page read now
+          // uses a normal browser header, and when the page gives no id the link's own words are searched in
+          // PriceCharting's catalog, keeping only the product whose link is the same (dots/dashes ignored:
+          // "CSV9.5C" is /pokemon-chinese-csv95c/).
+          let html = '', pageError = '';
           try {
             const pageRes = await fetch(pastedUrl, {
-              headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Walk-Off Exact Product/2026)', 'Accept': 'text/html' },
+              headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36', 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' },
               cf: { cacheTtl: 3600, cacheEverything: true },
             });
-            if (!pageRes.ok) return json({ ok: false, error: 'Could not load that product page (HTTP ' + pageRes.status + ')' }, 502);
-            html = await pageRes.text();
+            if (pageRes.ok) html = await pageRes.text();
+            else pageError = 'Could not load that product page (HTTP ' + pageRes.status + ')';
           } catch (e) {
-            return json({ ok: false, error: 'Could not load that product page: ' + e.message }, 502);
+            pageError = 'Could not load that product page: ' + e.message;
           }
           const idPatterns = [
+            /PriceCharting ID[^>]*>\s*(?:<[^>]+>\s*)*(\d{2,10})/i,
             /game-hi-lo-chart\.json\?id=(\d+)/i,
             /chart[-_]hi[-_]lo[^"']*[?&]id=(\d+)/i,
             /"productID"\s*:\s*"?(\d+)"?/i,
@@ -18055,7 +18061,13 @@ async function routeRequest(request, env, ctx) {
             if (m && m[1]) { productId = m[1]; break; }
           }
           if (!productId) {
-            return json({ ok: false, error: "Couldn't find an exact PriceCharting product id on that page -- the page layout may have changed. Try pasting the numeric PriceCharting product ID instead." }, 404);
+            const bySearch = await pcProductByLinkSearch(pastedUrl, q => pcFetch('/api/products', { q })).catch(() => null);
+            if (bySearch) {
+              const product = normalizePcProduct(bySearch, '');
+              product.url = pastedUrl;
+              return json({ ok: true, source: 'PriceCharting', matchedBy: 'catalog search (same link)', product, ...product });
+            }
+            return json({ ok: false, error: pageError || "Couldn't find an exact PriceCharting product id on that page -- the page layout may have changed. Try pasting the numeric PriceCharting product ID instead." }, pageError ? 502 : 404);
           }
           const data = await pcFetch('/api/product', { id: productId });
           const product = normalizePcProduct(data, data['product-name'] || '');
