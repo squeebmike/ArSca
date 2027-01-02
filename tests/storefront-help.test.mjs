@@ -84,7 +84,7 @@ console.log('Art page remarque requests passed');
  assert.match(html, /data-quote-blank="11111111-1111-1111-1111-111111111111"[^>]*>Request a quote on this blank</);
  assert.match(html, /<div class="mp-art-quote-dlg mp-art-quote-inline" id="mp-art-quote" hidden/, 'the quote form opens inside the blank card (store, 2027-01-02: "right under the book")');
  assert.ok(html.indexOf('About the book') < html.indexOf('Request a quote on this blank'), 'book info first, then the request');
- for (const f of ['name="name"', 'name="email"', 'name="minimum"', 'name="maximum"', 'name="message"', 'name="delivery"']) assert.ok(html.slice(html.indexOf('id="mp-art-quote"')).includes(f), f);
+ for (const f of ['name="name"', 'name="email"', 'name="price"', 'name="message"', 'name="delivery"']) assert.ok(html.slice(html.indexOf('id="mp-art-quote"')).includes(f), f);
  const js = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'));
  new Function(js);
  assert.match(js, /itemId:qItem/);
