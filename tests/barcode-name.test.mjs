@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { lookupBarcodeName, productNameFromItems, searchPhraseFromTitle, UPC_NAME_URL } from '../scripts/barcode-name.mjs';
+import { lookupBarcodeName, lookupBarcodeNameOnEbay, productNameFromEbay, productNameFromItems, searchPhraseFromTitle, UPC_NAME_URL } from '../scripts/barcode-name.mjs';
 // Store, 2027-01-02: "I scanned the bar code in google and it knew what it was.. so how can you make it so I scan the
 // bar code. Get the secret lair and confirm... to add to system? And anything with a barcode saved can be scanned to
 // cart or looked up?"
@@ -29,11 +29,33 @@ function memCache() { const m = new Map(); return { m, match: async k => m.has(k
   assert.ok(![...cache.m.keys()].some(k => k.includes('222222222222')), 'a rate-limited answer is not cached');
   assert.equal(await lookupBarcodeName(['333333333333'], { fetchImpl: async () => { throw new Error('down'); }, cache }), null);
 }
+// eBay by GTIN: the free database didn't know the store's Secret Lair (2027-01-02, "google did though").
+{
+  const listings = [
+    { title: 'MTG Secret Lair Masters of the Universe Foil NEW SEALED', image: { imageUrl: 'https://i.ebayimg.com/a.jpg' } },
+    { title: 'Magic the Gathering Secret Lair Drop Masters of the Universe Rainbow Foil' },
+    { title: 'Secret Lair Masters of the Universe Foil Edition Sealed' },
+    { title: 'lot of random cards' },
+  ];
+  const named = productNameFromEbay(listings, '195166342218');
+  assert.ok(/Secret Lair/.test(named.title) && /Masters of the Universe/.test(named.title), 'the title most listings agree on');
+  assert.equal(named.source, 'ebay'); assert.ok(!/SEALED/i.test(named.query));
+  assert.equal(productNameFromEbay([], 'x'), null);
+  const cache = memCache(); let calls = 0;
+  const search = async () => { calls++; return listings; };
+  assert.ok((await lookupBarcodeNameOnEbay(['195166342218'], { search, cache })).title);
+  await lookupBarcodeNameOnEbay(['195166342218'], { search, cache }); assert.equal(calls, 1, 'cached');
+  assert.equal(await lookupBarcodeNameOnEbay(['444444444444'], { search: async () => null, cache }), null);
+  assert.ok(![...cache.m.keys()].some(k => k.includes('444444444444')), 'eBay trouble is not cached');
+  assert.equal(await lookupBarcodeNameOnEbay(['555555555555'], { cache }), null, 'no eBay search wired: nothing');
+}
 const w = fs.readFileSync(new URL('../cloudflare-worker-full.js', import.meta.url), 'utf8');
-assert.ok(w.includes("import { lookupBarcodeName } from './scripts/barcode-name.mjs';"));
+assert.ok(w.includes("import { lookupBarcodeName, lookupBarcodeNameOnEbay } from './scripts/barcode-name.mjs';"));
 assert.match(w, /if \(!found\.length && typeof lookupBarcodeName === 'function'\) \{\s*productName = await lookupBarcodeName\(barcode\.candidates\)/, 'only asked when no priced source knows the UPC');
 assert.ok(w.includes("const fallbackQuery = query || productName?.query ||"), 'the name is searched on PriceCharting');
 assert.ok(w.includes('candidates:found, productName, sourceCalls'));
+assert.match(w, /if \(!found\.length && !productName && typeof lookupBarcodeNameOnEbay === 'function'\) \{\s*productName = await lookupBarcodeNameOnEbay\(barcode\.candidates, \{ search: code => ebayItemsByGtin\(env, code\) \}\)/, 'eBay is asked when the free database has nothing');
+assert.ok(w.includes("item_summary/search?gtin="));
 assert.ok(fs.readFileSync(new URL('../.github/workflows/deploy-worker.yml', import.meta.url), 'utf8').includes('- scripts/barcode-name.mjs'));
 const ui = fs.readFileSync(new URL('../scripts/dashboard-app.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../dashboard.html', import.meta.url), 'utf8');

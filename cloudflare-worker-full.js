@@ -2,7 +2,7 @@ import { referenceLookups } from './scripts/sports-reference-images.mjs';
 import { shippingWeightProposal } from './scripts/item-shipping-weights.mjs';
 import { shippingAndReturnsBody, artGalleryBody, excludeUtilityPages, isCommissionBlank, commissionBlanks, artPrints, presaleComics } from './scripts/storefront-help.mjs';
 import { matchesPeachMomoko } from './scripts/shopping-discovery.mjs';
-import { lookupBarcodeName } from './scripts/barcode-name.mjs';
+import { lookupBarcodeName, lookupBarcodeNameOnEbay } from './scripts/barcode-name.mjs';
 import { customerProductType, customerTypeMatches, productTrustHtml, shippingSummaryHtml } from './scripts/storefront-presentation.mjs';
 import { comicDisplayName } from './scripts/comic-display-name.mjs';
 import {handleDeltaReignChecklist} from './scripts/delta-reign-page.mjs';
@@ -6217,6 +6217,15 @@ async function fetchEbaySoldComps(env, query, limit = 40) {
 // keys so the two never clobber each other. Only the base api_scope is
 // needed here: the Browse API's item search is a public read, no user
 // consent required.
+// Active eBay listings with this barcode (UPC/EAN), for naming a product nobody else knows. null = eBay trouble.
+async function ebayItemsByGtin(env, code) {
+  const token = await getEbayAppAccessToken(env).catch(() => '');
+  if (!token || !/^\d{8,14}$/.test(String(code))) return null;
+  const res = await fetch('https://api.ebay.com/buy/browse/v1/item_summary/search?gtin=' + encodeURIComponent(code) + '&limit=10', { headers: { 'Authorization': 'Bearer ' + token, 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_US', 'Accept': 'application/json' } });
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => null);
+  return Array.isArray(data?.itemSummaries) ? data.itemSummaries : [];
+}
 async function getEbayAppAccessToken(env) {
   const cached = env.LBA_KV ? await env.LBA_KV.get('secret:EBAY_APP_ACCESS_TOKEN') : null;
   const exp = env.LBA_KV ? Number(await env.LBA_KV.get('secret:EBAY_APP_ACCESS_EXPIRES') || 0) : 0;
@@ -17487,6 +17496,11 @@ async function routeRequest(request, env, ctx) {
         if (!found.length && typeof lookupBarcodeName === 'function') {
           productName = await lookupBarcodeName(barcode.candidates).catch(() => null);
           sourceCalls.push({ provider:'upcitemdb', routeType:'name', success:!!productName });
+        }
+        // Not in the free product database: eBay listings carry the barcode too (Secret Lair and most sealed product).
+        if (!found.length && !productName && typeof lookupBarcodeNameOnEbay === 'function') {
+          productName = await lookupBarcodeNameOnEbay(barcode.candidates, { search: code => ebayItemsByGtin(env, code) }).catch(() => null);
+          sourceCalls.push({ provider:'ebay', routeType:'gtin', success:!!productName });
         }
         const fallbackQuery = query || productName?.query || (found[0]?.category === 'comics' ? found[0].title : '');
         if (fallbackQuery && (!found.length || found[0]?.confidence < 85)) {
